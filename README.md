@@ -10,16 +10,6 @@ Aplicación web en Django para clasificar algunas posturas estáticas del alfabe
 
 Este documento describe la API, los modelos, la instalación y el despliegue del sistema con una estructura de manual técnico orientada a la entrega académica.
 
-## Documentación
-
-- [Manual de usuario en Word](docs/manual_usuario_senas_al_aire.docx)
-- [Manual de usuario en Markdown](docs/manual_usuario_senas_al_aire.md)
-- [Manual técnico en Word, basado en la plantilla GradeBoost-API](docs/manual_tecnico_senas_al_aire.docx)
-- [Manual técnico en Markdown](docs/manual_tecnico_senas_al_aire.md)
-- [Carta independiente sobre uso de IA en Word](docs/carta_uso_ia_senas_al_aire.docx)
-- [Carta independiente sobre uso de IA en Markdown](docs/carta_uso_ia_senas_al_aire.md)
-- [Repositorio de referencia GradeBoost-API](https://github.com/jose-llanos/GradeBoost-API)
-
 ## Descripción
 
 El sistema usa dos modelos de aprendizaje profundo para clasificar posturas estáticas. El modelo visual tiene 29 etiquetas configuradas (A-Z, `del`, `nothing`, `space`); el MLP de landmarks tiene 28 salidas y no incluye `nothing`. La fusión híbrida también anula `nothing`, por lo que el clasificador estático final puede emitir A-Z, `del` o `space` (28 clases posibles):
@@ -36,7 +26,7 @@ El sistema usa dos modelos de aprendizaje profundo para clasificar posturas est�
 - Panel de sensibilidad ajustable (Precisa/Normal/Rápida).
 - Entrenamiento y evaluación local del modelo.
 - 3 gráficas de resultados: matriz de confusión, precisión por clase, distribución de confianza.
-- Preparado para despliegue en Render (inferencia sin reentrenar).
+- Preparado para despliegue en Render.
 
 ### Base para senas dinamicas
 
@@ -73,10 +63,6 @@ del dataset antes de publicar un modelo entrenado con sus videos.
 La dirección configurada para el servicio es:
 
 https://se-as-al-aire-1.onrender.com
-
-Importante:
-
-- En la revisión del 2 de noviembre de 2026 la URL respondió HTTP `503`. No se ha confirmado aquí la causa ni la disponibilidad posterior; verifica el servicio antes de distribuir el enlace como operativo.
 
 ## Arquitectura del sistema
 
