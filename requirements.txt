@@ -11,6 +11,9 @@
 # psycopg2-binary:  Conexión a PostgreSQL en producción
 # matplotlib:      Generación de gráficas de resultados
 # scikit-learn:    Métricas de evaluación (matriz de confusión)
+# yt-dlp:          Descarga de videos para preparar el dataset dinámico
+# Nota: OpenCV (cv2), usado por los preparadores de video, se instala
+#       automáticamente como dependencia de mediapipe.
 # ==============================================================================
 
 django==4.1

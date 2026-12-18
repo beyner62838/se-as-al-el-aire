@@ -4,398 +4,435 @@ sdk: docker
 app_port: 7860
 ---
 
-# Señas Al Aire
+<div align="center">
 
-Aplicación web en Django para clasificar algunas posturas estáticas del alfabeto ASL (American Sign Language) con la cámara del dispositivo mediante modelos de visión por computador. La salida es experimental y no representa una medición general de precisión ni una traducción universal.
+# 🤟 Señas Al Aire
 
-Este documento describe la API, los modelos, la instalación y el despliegue del sistema con una estructura de manual técnico orientada a la entrega académica.
+**Reconocimiento del alfabeto de la Lengua de Señas Americana (ASL) en tiempo real, desde la cámara del navegador.**
 
-## Descripción
+Django · TensorFlow/Keras · MediaPipe · MobileNetV2 · GRU · Web Speech API
 
-El sistema usa dos modelos de aprendizaje profundo para clasificar posturas estáticas. El modelo visual tiene 29 etiquetas configuradas (A-Z, `del`, `nothing`, `space`); el MLP de landmarks tiene 28 salidas y no incluye `nothing`. La fusión híbrida también anula `nothing`, por lo que el clasificador estático final puede emitir A-Z, `del` o `space` (28 clases posibles):
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-4.1-092E20?logo=django&logoColor=white)
+![TensorFlow](https://img.shields.io/badge/TensorFlow-2.16%E2%80%932.21-FF6F00?logo=tensorflow&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-0.10-0097A7)
+![Docker](https://img.shields.io/badge/Docker-listo-2496ED?logo=docker&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-21%20pasando-2EA44F)
 
-1. **CNN MobileNetV2** con transfer learning, entrenada sobre el dataset `grassknoted/asl-alphabet` de Kaggle.
-2. **MLP (perceptrón multicapa)** entrenado sobre landmarks de la mano extraídos con **MediaPipe Hand Landmarker**.
-3. **Sistema híbrido**: combinación ponderada (78% landmarks + 22% CNN); `nothing` se excluye de la salida fusionada.
+<img src="docs/img/demo_reconocimiento.png" alt="Señas Al Aire reconociendo la letra V con confianza 1.00" width="780">
 
-### Características
+<sub>La aplicación reconociendo la letra **V** (confianza 1.00). Imagen de entrada: muestra pública de MediaPipe, con el rostro difuminado.</sub>
 
-- Reconocimiento en tiempo real a través de la cámara.
-- Construcción de palabras letra por letra.
-- Síntesis de voz (Web Speech API) con acento español.
-- Panel de sensibilidad ajustable (Precisa/Normal/Rápida).
-- Entrenamiento y evaluación local del modelo.
-- 3 gráficas de resultados: matriz de confusión, precisión por clase, distribución de confianza.
-- Preparado para despliegue en Render.
+</div>
 
-### Base para senas dinamicas
+---
 
-La aplicacion conserva las letras estaticas y ya incluye una ruta temporal para
-recibir ventanas de 32 frames con landmarks. Las diez clases iniciales son:
-`hello`, `thank_you`, `sorry`, `help`, `please`, `yes`, `no`, `water`, `good` y
-`bad`.
+## Tabla de contenido
 
-Para entrenar localmente, prepara un archivo NPZ con `sequences` de forma
-`(ejemplos, frames, 21, 3)` y `labels` con indices de 0 a 9, y ejecuta:
+- [¿Qué es Señas Al Aire?](#qué-es-señas-al-aire)
+- [Características](#características)
+- [Cómo funciona](#cómo-funciona)
+- [Inicio rápido](#inicio-rápido)
+- [Uso de la aplicación](#uso-de-la-aplicación)
+- [API REST](#api-rest)
+- [Modelos de Machine Learning](#modelos-de-machine-learning)
+- [Pruebas y evidencias](#pruebas-y-evidencias)
+- [Configuración y despliegue](#configuración-y-despliegue)
+- [Solución de problemas](#solución-de-problemas)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Alcance, limitaciones y privacidad](#alcance-limitaciones-y-privacidad)
+- [Documentación](#documentación)
+- [Autores y créditos](#autores-y-créditos)
 
-```powershell
-python -m proyecto.ml.prepare_wlasl --max-per-class 10 --frames 32
-python -m proyecto.ml.prepare_hf_video_dataset --max-per-class 10 --frames 32
-python -m proyecto.ml.train_dynamic --input data/dynamic_sequences.npz data/dynamic_sequences_hf.npz
-```
+---
 
-El modelo generado se guarda en `proyecto/models/asl_dynamic_gru.keras`.
-Si el artefacto no existe o no supera el tamaño mínimo configurado,
-`/sequence_predict/` responde `503`. El dataset de videos debe descargarse y
-usarse conforme a su licencia; no debe subirse completo al despliegue.
+## ¿Qué es Señas Al Aire?
 
-El primer modelo generado localmente con el piloto de WLASL es experimental:
-solo contiene una secuencia por clase y no debe considerarse preciso. Para una
-version publicable se necesitan varias personas y varias muestras por cada
-clase, con una validacion separada por signante.
+Señas Al Aire es una aplicación web que usa visión por computador y aprendizaje profundo para reconocer posturas estáticas del **alfabeto manual ASL**. La persona forma letras con la mano frente a la cámara, la aplicación las identifica, construye una palabra y la **pronuncia en voz alta** con la voz del navegador. También incluye una ruta **experimental** para reconocer diez señas dinámicas (con movimiento).
 
-El segundo preparador usa videos ASL alojados directamente en Hugging Face y
-solo descarga las clases solicitadas. Verifica siempre la licencia y el estado
-del dataset antes de publicar un modelo entrenado con sus videos.
+El proyecto fue desarrollado en el programa de **Ingeniería de Sistemas** de la Facultad de Ingeniería de **CORHUILA** (Corporación Universitaria del Huila).
 
-## Probar la aplicacion desplegada
+> [!IMPORTANT]
+> Es una demostración académica y experimental. Reconoce **ASL**, no la Lengua de Señas Colombiana (LSC); puede equivocarse y **no reemplaza a una persona intérprete**.
 
-La dirección configurada para el servicio es:
+## Características
 
-https://se-as-al-aire-1.onrender.com
+| | Función | Detalle |
+|---|---|---|
+| 📷 | Reconocimiento en tiempo real | Analiza la cámara cada 0,6–1 s según la sensibilidad elegida. |
+| 🧠 | Modelo híbrido | Fusiona un MLP sobre 21 landmarks de MediaPipe (78 %) con una CNN MobileNetV2 sobre la imagen (22 %). |
+| 🔤 | Construcción de palabras | Exige varias predicciones estables antes de aceptar una letra y no la repite mientras mantengas la seña; `del` borra y `space` agrega un espacio. |
+| 🔊 | Voz | Pronuncia la palabra en español (es-CO) con la Web Speech API tras 3,2 s de pausa. |
+| 🎚️ | Sensibilidad ajustable | Tres niveles: **Precisa**, **Normal** y **Rápida**. |
+| 🌀 | Señas dinámicas *(experimental)* | Red GRU para `hello`, `thank_you`, `sorry`, `help`, `please`, `yes`, `no`, `water`, `good` y `bad`. |
+| 🔒 | API protegida | CSRF, validación de tipo y tamaño, y límite de 10 solicitudes por segundo por IP. |
+| 🐳 | Listo para desplegar | Dockerfile (Gunicorn + Uvicorn), Render y Hugging Face Spaces. |
 
-## Arquitectura del sistema
+## Cómo funciona
+
+### Arquitectura
+
+![Arquitectura general](docs/img/arquitectura.png)
 
 ```mermaid
 flowchart LR
-    A[Cámara\nframe] --> B[MediaPipe\nHand Landmarker]
-    B --> C[MLP\n63→256→128→64→28]
-    C -->|78%| E[Combinación\nponderada]
-
-    A --> D1[Crop de\nla mano]
-    D1 --> D2[MobileNetV2\npreprocess]
-    D2 --> D3[CNN imagen]
-    D3 -->|22%| E
-
-    E --> F[Letra detectada]
+    A[Cámara del navegador] -->|PNG Base64 + CSRF| B[Django /camera_predict/]
+    B --> C[MediaPipe Hand Landmarker<br/>21 puntos x, y, z]
+    C --> D[MLP de landmarks<br/>63 → 256 → 128 → 64 → 28]
+    C --> E[Recorte de la mano 96×96<br/>MobileNetV2]
+    D -->|78 %| F[Fusión ponderada]
+    E -->|22 %| F
+    F -->|umbral 0.72| G[Letra + acción<br/>append · space · delete · ignore]
+    G --> H[Interfaz: estabilidad, palabra y voz]
 ```
 
-## API RESTful
+### Flujo de una predicción
 
-La aplicación expone rutas HTTP mediante Django. Las respuestas de inferencia se entregan en JSON; la interfaz principal y `/prediccion/` renderizan HTML. La documentación está en los manuales [de usuario](docs/manual_usuario_senas_al_aire.md) y [técnico](docs/manual_tecnico_senas_al_aire.md); la declaración sobre el uso de IA está en una [carta separada](docs/carta_uso_ia_senas_al_aire.md). No se genera Swagger UI, ReDoc ni un esquema OpenAPI. Las solicitudes POST están protegidas por CSRF: primero solicita `GET /` para obtener la cookie `csrftoken` y envíala junto con el encabezado `X-CSRFToken`.
+1. El navegador recorta el **68 % central** del video a 224 × 224 px y lo envía en Base64 a `POST /camera_predict/`.
+2. Django valida el método, el tipo de contenido, el tamaño (≤ 2 MiB, ≤ 2.000.000 px) y la frecuencia de solicitudes.
+3. **MediaPipe** detecta la mano. Si no hay mano, responde `SIN MANO` y la acción `ignore`.
+4. La **rama geométrica** normaliza los 21 puntos (63 valores) y los clasifica con un MLP; la **rama visual** recorta la mano y la clasifica con MobileNetV2.
+5. Las probabilidades se fusionan: `0.78 × landmarks + 0.22 × imagen` (la clase `nothing` se anula).
+6. Si la confianza supera **0.72**, la letra se marca como `append`; `del` y `space` se convierten en acciones.
+7. El navegador aplica la sensibilidad, pide confirmaciones consecutivas, agrega la letra y programa la voz.
 
-### `GET /` — Estado de la aplicación
+<details>
+<summary>Ver diagramas detallados (estático y dinámico)</summary>
 
-Renderiza la interfaz web principal, entrega la cookie CSRF y muestra si los modelos estáticos y dinámicos están disponibles.
+| Inferencia estática | Inferencia dinámica (experimental) |
+|---|---|
+| ![Flujo estático](docs/img/flujo_estatico.png) | ![Flujo dinámico](docs/img/flujo_dinamico.png) |
 
-### `POST /camera_predict/` — Reconocer una imagen de cámara
+</details>
 
-Recibe una imagen codificada en Base64 y retorna la predicción híbrida basada en landmarks y apariencia visual.
+## Inicio rápido
 
-**Request body**
+### Requisitos
 
-```json
-{
-    "image": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ..."
-}
-```
+- Python **3.11** (64 bits), `pip` y Git.
+- Navegador moderno con cámara (Chrome, Edge o Firefox).
+- En Linux: bibliotecas gráficas para MediaPipe (ver abajo).
+- ~2 GB libres para TensorFlow y MediaPipe.
 
-**Respuesta `200 OK`**
+### Instalación
 
-```json
-{
-    "predicted": "A",
-    "raw_label": "A",
-    "confidence": "0.95",
-    "action": "append",
-    "token": "A",
-    "hand_detected": true,
-    "preprocess_mode": "mediapipe-landmarks",
-    "prediction_mode": "hybrid-landmarks-image",
-    "landmark_label": "A",
-    "landmark_confidence": 0.96,
-    "image_label": "A",
-    "image_confidence": 0.91,
-    "handedness": "Right"
-}
-```
-
-El ejemplo abreviado omite `landmarks`; con una mano detectada, la respuesta real incluye 21 ternas `[x, y, z]`. Las etiquetas usan mayúsculas porque así están definidas en el archivo de clases. `action` puede ser `append`, `space`, `delete` o `ignore`; los valores dependen de la imagen y la confianza.
-
-**Ejemplo con `curl`**
-
-```powershell
-curl.exe -c cookies.txt http://127.0.0.1:8000/
-
-curl.exe -X POST http://127.0.0.1:8000/camera_predict/ `
-    -b cookies.txt `
-    -H "Content-Type: application/json" `
-    -H "X-CSRFToken: <csrf-token>" `
-    -d '{"image":"data:image/jpeg;base64,<base64-de-la-imagen>"}'
-```
-
-El código limita la imagen decodificada a 2 MiB y revisa que no supere 2.000.000 píxeles. Una imagen inválida, excesiva o con resolución mayor devuelve `400`. La vista responde `413` si el cuerpo supera 4 MiB, pero Django 4.1 o el proxy pueden rechazar antes solicitudes mayores que sus límites. El control de frecuencia intenta limitar a 10 solicitudes por segundo según `REMOTE_ADDR` usando la caché configurada; con la caché local predeterminada no es global entre procesos/instancias. Una solicitud rechazada por CSRF devuelve `403`.
-
-### `POST /sequence_predict/` — Reconocer una seña dinámica
-
-Recibe una lista no vacía de frames con 21 landmarks tridimensionales por frame. El sistema remuestrea la secuencia a 32 frames, genera 69 características por frame y ejecuta el modelo GRU. La vista no define un máximo propio de frames ni un limitador de frecuencia para este endpoint; aplican también los límites de Django y del servidor frontal.
-
-**Request body**
-
-```json
-{
-    "frames": [
-        [
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
-        ]
-    ]
-}
-```
-
-El ejemplo usa valores cero solo para mostrar la forma del JSON; no representa una seña real ni una predicción útil. Cada frame real debe contener los 21 puntos detectados.
-
-**Respuesta `200 OK`**
-
-```json
-{
-    "predicted": "hello",
-    "confidence": "0.87",
-    "class_index": 0,
-    "accepted": true
-}
-```
-
-Cuando la confianza es inferior a `0.75`, la respuesta conserva el índice y la confianza, pero devuelve `"predicted": "no_reconocida"` y `"accepted": false`.
-
-### `POST /prediccion/` — Entrenar o evaluar modelos
-
-Ejecuta la preparación, entrenamiento y evaluación estáticos cuando `TRAINING_ENABLED` está activo. Este indicador toma `ALLOW_TRAINING` y, si se omite, hereda `DEBUG`; `DEBUG` es `true` por defecto. La vista no exige autenticación propia. En producción configura explícitamente `DEBUG=false` y `ALLOW_TRAINING=false`; no presupongas que el código desactiva el entrenamiento automáticamente.
-
-## Manejo de errores
-
-Las respuestas de error de los endpoints mantienen un formato JSON sencillo con el campo `error`:
-
-```json
-{
-    "error": "El contenido debe ser JSON."
-}
-```
-
-| Código | Causa |
-|---:|---|
-| `400` | JSON inválido, imagen ausente/inválida o mayor de 2 MiB, resolución sobre 2.000.000 píxeles, frames vacíos o landmarks inválidos. |
-| `403` | Solicitud POST rechazada por la protección CSRF de Django. |
-| `405` | Método HTTP diferente de `POST` en un endpoint de inferencia. |
-| `413` | La vista devuelve este código si el cuerpo supera 4 MiB y alcanza la vista. Django o el proxy pueden aplicar límites menores antes. |
-| `415` | El contenido no usa `application/json`. |
-| `429` | Se superó el límite de solicitudes del endpoint de cámara. |
-| `500` | Error interno durante la inferencia. |
-| `503` | El modelo dinámico todavía no existe o no cumple el tamaño mínimo. |
-
-## Modelo de Machine Learning
-
-El sistema utiliza tres componentes de aprendizaje automático:
-
-| Componente | Modelo | Entrada | Salida |
-|---|---|---|---|
-| Clasificador visual | MobileNetV2 con transfer learning | Recorte RGB de la mano a 96×96 | 29 etiquetas configuradas; la fusión híbrida excluye `nothing` |
-| Clasificador geométrico | MLP de landmarks | 63 valores `(21 × 3)` | 28 clases estáticas; excluye `nothing` |
-| Clasificador temporal | GRU | 32 frames × 69 características | 10 señas dinámicas |
-
-La predicción estática se calcula mediante la combinación:
-
-```text
-prediccion_final = 0.78 × prediccion_landmarks + 0.22 × prediccion_imagen
-```
-
-Las clases dinámicas son `hello`, `thank_you`, `sorry`, `help`, `please`, `yes`, `no`, `water`, `good` y `bad`.
-
-El modelo dinámico se entrena con los preparadores de WLASL y Hugging Face y se guarda como `proyecto/models/asl_dynamic_gru.keras`. Su artefacto actual es experimental: requiere más muestras, varios signantes y una validación independiente por persona antes de presentarse como un resultado generalizable.
-
-## Requisitos
-
-- **Windows 10 o superior** (o Linux con dependencias OpenGL).
-- **Python 3.11 o 3.12**.
-- Conexión a internet en la primera ejecución (descarga dataset y modelos).
-- Cámara web para inferencia en vivo.
-
-## Instalación y ejecución local
+**Windows (PowerShell)**
 
 ```powershell
 git clone https://github.com/beyner62838/se-as-al-el-aire.git
 cd se-as-al-el-aire
-
-py -3.12 -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+**Linux / macOS**
+
+```bash
+git clone https://github.com/beyner62838/se-as-al-el-aire.git
+cd se-as-al-el-aire
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# Solo Linux (Debian/Ubuntu): bibliotecas que necesita MediaPipe
+sudo apt-get install -y libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 libegl1 libgles2
 
 python manage.py migrate
 python manage.py runserver
 ```
 
-Abre: http://127.0.0.1:8000/
+Abre **http://127.0.0.1:8000/** y pulsa **Abrir cámara**. Los modelos ya vienen entrenados en `proyecto/models/`, no hace falta entrenar nada para empezar.
 
-## Uso
+> [!TIP]
+> El navegador solo permite la cámara en `localhost` o en sitios **HTTPS**. Para simular producción en local, inicia el servidor con `ALLOW_TRAINING=false`.
 
-### Inferencia en tiempo real
+### Con Docker
 
-1. Abre la aplicación en el navegador.
-2. Presiona **"Abrir cámara"** y permite el acceso a la cámara.
-3. Coloca la mano dentro del recuadro guía.
-4. El reconocimiento comienza automáticamente.
-5. Las letras detectadas se agregan a la palabra.
-6. Presiona **"Detener cámara"** para pronunciar la palabra.
+```bash
+docker build -t senas-al-aire .
+docker run -p 7860:7860 \
+  -e DEBUG=false -e ALLOW_TRAINING=false \
+  -e SECRET_KEY=<clave-segura> -e ALLOWED_HOSTS=localhost,127.0.0.1 \
+  senas-al-aire
+```
 
-### Entrenamiento y evaluación
+## Uso de la aplicación
 
-1. Presiona **"Entrenar o evaluar modelo"** si el indicador `TRAINING_ENABLED` está activo. En el despliegue público recomendado debe permanecer desactivado.
-2. El sistema descarga el dataset ASL Alphabet si es necesario.
-3. Carga o entrena los modelos existentes según los artefactos disponibles.
-4. Muestra: accuracy, loss, ejemplos de predicción y 3 gráficas de resultados.
+![Uso paso a paso](docs/img/uso_paso_a_paso.png)
 
-## Gráficas de resultados
+1. Verifica que el indicador **Híbrido listo** esté en verde.
+2. Pulsa **Abrir cámara** y permite el acceso.
+3. Coloca la mano dentro del **recuadro punteado**, bien iluminada, a 40–60 cm.
+4. Mantén la seña quieta: el estado pasa por *Confirmando seña 1/2* → *Letra aceptada*.
+5. Pasa a la siguiente letra. Cada letra se agrega una sola vez: para escribir la misma letra dos veces (por ejemplo, «LL»), **baja la mano** un instante entre una y otra.
+6. Haz una pausa de ~3,2 s (o la seña `space`) para escuchar la palabra. Usa `del` para borrar.
 
-Al presionar "Entrenar o evaluar modelo", el sistema genera automáticamente:
+### Niveles de sensibilidad
 
-| Gráfica | Descripción |
+| Nivel | Confianza mínima | Análisis cada | Confirmaciones | Úsalo cuando… |
+|---|:---:|:---:|:---:|---|
+| Precisa | 0.82 | 1,0 s | 3 | aparecen letras que no hiciste |
+| **Normal** | 0.72 | 0,82 s | 2 | uso general (valor inicial) |
+| Rápida | 0.60 | 0,62 s | 1 | practicas señas que ya dominas |
+
+### Mensajes de estado
+
+| Mensaje | Qué significa |
 |---|---|
-| **Matriz de confusión** | Heatmap de predicciones vs valores reales (validación) |
-| **Precisión por clase** | Barras de accuracy por cada letra (verde ≥ 80%, amarillo ≥ 50%, rojo < 50%) |
-| **Distribución de confianza** | Histograma comparativo: confianza en aciertos (verde) vs errores (rojo) |
+| `Mano no detectada en el recuadro` | No se ve una mano: céntrala y mejora la luz. |
+| `Buscando una seña estable` | Hay mano, pero la confianza es baja. |
+| `Confirmando seña: 1/2` | La letra se está confirmando. |
+| `Letra aceptada: V` | La letra se agregó a la palabra. |
+| `Cambia de seña o baja la mano para repetir la letra` | La letra ya se agregó; la seña sigue frente a la cámara. |
+| `Esperando una seña nueva` | Se evita repetir la misma letra muy rápido. |
+| `Espacio detectado y palabra pronunciada` | Se reconoció `space`. |
 
-Las gráficas se generan con matplotlib al ejecutar la evaluación y se guardan en `proyecto/static/images/`. Esa carpeta de salida está excluida de Git; no se garantiza que los gráficos estén presentes hasta que se ejecute el flujo de evaluación.
+<p align="center"><img src="docs/img/demo_sin_mano.png" alt="Interfaz sin mano en el recuadro" width="560"></p>
 
-## Despliegue en Render
+## API REST
 
-El proyecto está configurado para desplegarse en Render:
+No hay Swagger ni OpenAPI; este es el contrato. Todas las solicitudes `POST` requieren la cookie `csrftoken` y el encabezado `X-CSRFToken` (se obtienen con `GET /`).
+
+| Ruta | Método | Descripción |
+|---|:---:|---|
+| `/` y `/main/` | GET | Interfaz principal y cookie CSRF. |
+| `/camera_predict/` | POST | Clasifica una imagen (letra estática). |
+| `/sequence_predict/` | POST | Clasifica una secuencia de landmarks (seña dinámica, experimental). |
+| `/prediccion/` | GET/POST | Entrena o evalúa los modelos estáticos si `ALLOW_TRAINING` está activo. |
+| `/admin/` | GET/POST | Administración estándar de Django. |
+
+### `POST /camera_predict/`
+
+```bash
+# 1. Obtener la cookie CSRF
+curl -c cookies.txt http://127.0.0.1:8000/
+# 2. Enviar la imagen (reemplaza <csrf-token> por el valor de csrftoken en cookies.txt)
+curl -X POST http://127.0.0.1:8000/camera_predict/ \
+  -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -H "X-CSRFToken: <csrf-token>" \
+  --data '{"image":"data:image/jpeg;base64,<imagen-base64>"}'
+```
+
+Respuesta real `200 OK` (prueba del 17/12/2026; `landmarks` abreviado):
+
+```json
+{
+  "predicted": "V",
+  "raw_label": "V",
+  "confidence": "0.99",
+  "action": "append",
+  "token": "V",
+  "hand_detected": true,
+  "preprocess_mode": "mediapipe-landmarks",
+  "prediction_mode": "hybrid-landmarks-image",
+  "landmark_label": "V",
+  "landmark_confidence": 0.99,
+  "image_label": "V",
+  "image_confidence": 0.97,
+  "handedness": "Right",
+  "landmarks": "[[x, y, z], … 21 puntos]"
+}
+```
+
+| Campo | Descripción |
+|---|---|
+| `predicted` / `raw_label` | Etiqueta para mostrar (`V`, `BORRAR`, `ESPACIO`, `SIN MANO`) y etiqueta interna. |
+| `confidence` | Probabilidad fusionada (texto, dos decimales). |
+| `action` / `token` | `append`, `space`, `delete` o `ignore`, y el texto a agregar. |
+| `landmark_*` / `image_*` | Resultado de cada rama antes de la fusión. |
+| `hand_detected` / `handedness` | Si se detectó la mano y si es derecha o izquierda. |
+
+### `POST /sequence_predict/`
+
+Recibe `{"frames": [...]}`: una lista no vacía de frames, cada uno con **21 puntos `[x, y, z]`**. La secuencia se remuestrea a 32 frames.
+
+```json
+{ "predicted": "no_reconocida", "confidence": "0.17", "class_index": 2, "accepted": false }
+```
+
+Si la confianza es menor que **0.75**, `predicted` es `no_reconocida`. Si el modelo dinámico no existe, responde `503`.
+
+### Códigos de error
+
+| Código | Causa |
+|:---:|---|
+| `400` | JSON inválido, imagen ausente o inválida, > 2 MiB o > 2.000.000 px, frames vacíos o con forma incorrecta. |
+| `403` | Falta el token CSRF. |
+| `405` | Método distinto de `POST`. |
+| `413` | Cuerpo mayor que 4 MiB. |
+| `415` | `Content-Type` distinto de `application/json`. |
+| `429` | Más de 10 solicitudes por segundo desde la misma IP. |
+| `500` | Error interno (p. ej. faltan bibliotecas de MediaPipe en Linux). |
+| `503` | Modelo dinámico no disponible. |
+
+## Modelos de Machine Learning
+
+| Componente | Arquitectura | Entrada | Salida |
+|---|---|---|---|
+| Detector de manos | MediaPipe Hand Landmarker | Imagen | 21 puntos `(x, y, z)` |
+| Clasificador geométrico | MLP: BatchNorm → 256 → 128 → 64 → softmax (Dropout 0.30/0.25/0.20) | 63 valores | 28 clases (A–Z, `del`, `space`) |
+| Clasificador visual | MobileNetV2 (transfer learning) → GAP → Dropout 0.2 → softmax | Recorte RGB 96×96 | 29 clases (incluye `nothing`) |
+| Clasificador temporal *(experimental)* | Masking → GRU 96 → GRU 48 → softmax | 32 frames × 69 características | 10 señas dinámicas |
+
+```text
+probabilidad_final = 0.78 × probabilidad_landmarks + 0.22 × probabilidad_imagen
+```
+
+**Datos de entrenamiento:** [ASL Alphabet](https://www.kaggle.com/datasets/grassknoted/asl-alphabet) (Kaggle) para el modelo estático; videos de WLASL y del dataset [ZahidYasinMittha/American-Sign-Language-Dataset](https://huggingface.co/datasets/ZahidYasinMittha/American-Sign-Language-Dataset) (Hugging Face) para el dinámico.
+
+<details>
+<summary><b>Entrenar los modelos</b></summary>
+
+**Estáticos:** con `ALLOW_TRAINING=true`, pulsa **Entrenar o evaluar modelo** en la página principal. Descarga el dataset de Kaggle si hace falta, entrena o carga la CNN (3 épocas + 1 de ajuste fino) y el MLP (24 épocas), y genera tres gráficas en `proyecto/static/images/`: matriz de confusión, precisión por clase y distribución de confianza.
+
+**Dinámico:** prepara secuencias `.npz` con `sequences` de forma `(ejemplos, frames, 21, 3)` y `labels` de 0 a 9:
+
+```bash
+python -m proyecto.ml.prepare_wlasl --max-per-class 10 --frames 32
+python -m proyecto.ml.prepare_hf_video_dataset --max-per-class 10 --frames 32
+python -m proyecto.ml.train_dynamic --input data/dynamic_sequences.npz data/dynamic_sequences_hf.npz
+```
+
+El resultado se guarda en `proyecto/models/asl_dynamic_gru.keras`. Revisa la licencia de cada dataset antes de usarlo o publicar un modelo entrenado con él.
+
+</details>
+
+## Pruebas y evidencias
+
+```bash
+python manage.py test proyecto.tests --verbosity 2
+```
+
+```text
+Ran 21 tests in 3.677s
+OK
+```
+
+Las 21 pruebas cubren métodos HTTP, validación de JSON, CSRF, límite de frecuencia, base64 inválido, la acción de cada clase, la normalización de landmarks (invariante a posición y escala) y el endpoint dinámico. Además, la aplicación se verificó de punta a punta el **17/12/2026** (Python 3.11, TensorFlow 2.21, MediaPipe 0.10.35):
+
+| Prueba | Resultado |
+|---|---|
+| Imagen de la letra V | `200` · **V** · confianza 0.99 (MLP 0.99, CNN 0.97) |
+| Pulgar arriba (no es letra) | `200` · Y · 0.56 → `ignore` (bajo el umbral, no se agrega) |
+| Índice hacia arriba (no es letra) | `200` · Z · 0.78 → aceptada: el modelo siempre elige una clase |
+| Secuencia casi inmóvil | `200` · `no_reconocida` · 0.17 |
+| GET, texto plano, sin CSRF, JSON roto | `405`, `415`, `403`, `400` |
+| 14 solicitudes en menos de 1 s | `429` al superar 10 por segundo |
+| Interfaz con cámara | Sostener la V 8 s → «V» (una sola vez); alternar mano y fondo vacío → «VV»; sin mano: *Mano no detectada en el recuadro* |
+
+Primera predicción: ~4,6 s (carga de modelos); siguientes: ~0,15 s en CPU.
+
+## Configuración y despliegue
 
 ### Variables de entorno
 
-```text
-PYTHON_VERSION=3.11.11
-DEBUG=false
-ALLOW_TRAINING=false
-WEB_CONCURRENCY=4
-DATABASE_URL=<internal database url de Render>
-SECRET_KEY=<generado por Render>
-ALLOWED_HOSTS=<tu-servicio>.onrender.com
-```
+Puedes partir de [`.env.example`](.env.example) (el proyecto no lo carga solo: define las variables en tu plataforma o terminal).
 
-### Comandos
+| Variable | Por defecto | Recomendación en producción |
+|---|---|---|
+| `SECRET_KEY` | clave de desarrollo | Obligatoria, larga y fuera de Git. |
+| `DEBUG` | `true` | `false` |
+| `ALLOW_TRAINING` | igual que `DEBUG` | `false` |
+| `ALLOWED_HOSTS` | hosts locales | Tu dominio (separados por comas). |
+| `CSRF_TRUSTED_ORIGINS` | vacío | `https://tu-dominio` |
+| `DATABASE_URL` | SQLite local | PostgreSQL (Render). |
+| `PORT` | `7860` (Docker) | Lo define la plataforma. |
+
+> [!WARNING]
+> Si `DEBUG` no se define, vale `true` y el entrenamiento queda **habilitado**, y `/prediccion/` no exige inicio de sesión. En cualquier despliegue público define `DEBUG=false` y `ALLOW_TRAINING=false`.
+
+### Render
 
 - **Build:** `bash build.sh`
 - **Start:** `python -m gunicorn proyecto.asgi:application -k uvicorn.workers.UvicornWorker`
+- **Pre-deploy:** `python manage.py migrate`
+- Variables: `PYTHON_VERSION=3.11.11`, `DEBUG=false`, `ALLOW_TRAINING=false`, `SECRET_KEY`, `ALLOWED_HOSTS=<servicio>.onrender.com`, `DATABASE_URL`.
 
-> **Nota:** En producción el entrenamiento está desactivado. Los modelos vienen pre-entrenados en el repositorio.
+Dirección configurada: https://se-as-al-aire-1.onrender.com (plan gratuito: la primera carga tras inactividad puede tardar 1–2 minutos).
 
-La configuración usa variables de entorno para `SECRET_KEY`, `DEBUG` y hosts; WhiteNoise para estáticos y PostgreSQL cuando existe `DATABASE_URL`.
+### Hugging Face Spaces
 
-## Despliegue en Hugging Face Spaces
+Crea un Space de tipo **Docker** con este repositorio: el encabezado de este README ya declara `sdk: docker` y `app_port: 7860`. Configura `DEBUG=false`, `ALLOW_TRAINING=false`, `SECRET_KEY` y `ALLOWED_HOSTS=<tu-space>.hf.space` como secretos.
 
-También se puede crear un Space de tipo **Docker** usando este repositorio. El
-archivo `README.md` ya declara `sdk: docker` y el puerto `7860`; el contenedor
-usa la variable `PORT`, por lo que sigue siendo compatible con Render.
+## Solución de problemas
 
-En el Space configura como secretos o variables:
-
-```text
-DEBUG=false
-ALLOW_TRAINING=false
-SECRET_KEY=<clave-larga-y-segura>
-ALLOWED_HOSTS=<tu-space>.hf.space
-```
-
-Sube solamente los modelos entrenados y los archivos de soporte. El dataset,
-`.venv`, cachés y la base de datos local quedan excluidos por `.gitignore` y
-`.dockerignore`. El plan gratuito puede dormir el Space y tiene recursos
-limitados; debe medirse la latencia antes de usarlo como servicio permanente.
+| Problema | Solución |
+|---|---|
+| `/camera_predict/` responde `500` y el log dice `libGLESv2.so.2: cannot open shared object file` | Instala `libegl1 libgles2 libgl1` (Linux). El Dockerfile ya las incluye. |
+| El navegador no pide la cámara | Usa `localhost` o HTTPS; revisa los permisos del sitio y cierra apps que usen la cámara. |
+| `Mano: No detectada` | Centra la mano en el recuadro, mejora la luz y usa un fondo liso. |
+| No puedo escribir dos letras iguales seguidas | Baja la mano o sácala del recuadro un instante entre las dos letras. |
+| No se agrega ninguna letra | Espera las confirmaciones o cambia la sensibilidad a **Normal**. |
+| No se oye la voz | Sube el volumen, verifica que exista una voz en español y haz clic en la página antes de empezar. |
+| `403` al llamar la API | Envía la cookie `csrftoken` y el encabezado `X-CSRFToken`. |
+| El chip dice `0 clases / 0 imágenes` | Es normal en modo despliegue: el dataset no se carga si el entrenamiento está desactivado. |
 
 ## Estructura del proyecto
 
-```
-django_deep_learning/
-├── manage.py                     # Entry point de Django
-├── requirements.txt              # Dependencias
-├── Dockerfile                    # Imagen Docker para Render
-├── build.sh                      # Script de build para Render
-├── proyecto/
-│   ├── __init__.py
-│   ├── settings.py               # Configuración de Django
-│   ├── urls.py                   # Enrutamiento de URLs
-│   ├── views.py                  # Lógica del sistema híbrido
-│   ├── asgi.py / wsgi.py         # Interfaces de servidor
-│   ├── models/                   # Modelos pre-entrenados
-│   │   ├── asl_alphabet_mobilenet_v2.keras
-│   │   ├── asl_alphabet_class_names.json
-│   │   ├── asl_landmarks_mlp.keras
-│   │   ├── asl_landmarks_metadata.json
-│   │   ├── asl_dynamic_gru.keras
-│   │   ├── asl_dynamic_class_names.json
-│   │   └── hand_landmarker.task
-│   ├── ml/                       # Preparación, entrenamiento e inferencia ML
-│   │   ├── sequence_dataset.py
-│   │   ├── sequence_inference.py
-│   │   ├── temporal_model.py
-│   │   ├── prepare_wlasl.py
-│   │   ├── prepare_hf_video_dataset.py
-│   │   └── train_dynamic.py
-│   ├── templates/
-│   │   └── index.html            # Interfaz de usuario
-│   ├── static/
-│   │   ├── css/style.css         # Estilos
-│   │   └── images/               # Gráficas generadas
-│   └── datasets/                 # Dataset (no versionado)
-│       └── asl_alphabet/
-└── staticfiles/                  # Estáticos recogidos (no versionado)
+```text
+se-as-al-el-aire/
+├── manage.py
+├── requirements.txt
+├── Dockerfile                    # python:3.11-slim + Gunicorn/Uvicorn
+├── build.sh                      # Build para Render
+├── .env.example                  # Variables de entorno de referencia
+├── docs/                         # Manuales, carta de uso de IA e imágenes del README
+└── proyecto/
+    ├── settings.py               # Configuración por variables de entorno
+    ├── urls.py                   # Rutas
+    ├── views.py                  # Vistas, API, entrenamiento, fusión híbrida
+    ├── tests.py                  # 21 pruebas
+    ├── templates/index.html      # Interfaz (HTML + JavaScript)
+    ├── static/css/style.css
+    ├── ml/
+    │   ├── constants.py          # Umbrales, pesos, rutas e hiperparámetros (fuente única)
+    │   ├── hand_detector.py      # MediaPipe: detección, recorte y 63 características
+    │   ├── dataset.py            # Descarga de dataset y verificación de modelos
+    │   ├── utils.py              # Etiquetas, acciones y probabilidades
+    │   ├── deps.py               # Importación diferida de TensorFlow/MediaPipe/Pillow
+    │   ├── sequence_dataset.py   # Validación y 69 características por frame
+    │   ├── sequence_inference.py
+    │   ├── temporal_model.py     # Red GRU
+    │   ├── train_dynamic.py
+    │   ├── prepare_wlasl.py
+    │   └── prepare_hf_video_dataset.py
+    └── models/                   # Modelos ya entrenados
+        ├── asl_alphabet_mobilenet_v2.keras   (2,7 MB)
+        ├── asl_landmarks_mlp.keras           (0,8 MB)
+        ├── asl_dynamic_gru.keras             (0,9 MB)
+        ├── hand_landmarker.task              (7,8 MB)
+        └── *_class_names.json / *_metadata.json
 ```
 
-## Archivos versionados vs ignorados
+No se versionan: datasets (`proyecto/datasets/`), cachés, `db.sqlite3`, entornos virtuales, gráficas generadas ni `staticfiles/`.
 
-### Versionados (para Render)
+## Alcance, limitaciones y privacidad
 
-En una configuración de producción recomendada, la aplicación se usa para inferencia y el entrenamiento se ejecuta localmente. Configura explícitamente `DEBUG=false` y `ALLOW_TRAINING=false`: `DEBUG` es `true` por defecto y el indicador de entrenamiento hereda ese valor cuando `ALLOW_TRAINING` se omite. La vista `/prediccion/` no exige autenticación propia; no dejes el entrenamiento habilitado en un servicio público.
+- Reconoce el **alfabeto ASL** y diez señas dinámicas experimentales; no traduce frases ni reconoce LSC.
+- Las letras **J** y **Z** llevan movimiento, pero se evalúan como imagen fija.
+- No se publican métricas de precisión generales: hace falta una evaluación con un conjunto independiente y separado por signante.
+- La predicción puede fallar con poca luz, fondos cargados, la mano fuera del recuadro, movimiento rápido o mano izquierda. La confianza indica seguridad del modelo, no acierto.
+- **Privacidad:** mientras la cámara está activa, las imágenes del recuadro se envían al servidor para analizarlas. El código no las guarda, pero el proveedor de alojamiento puede tener sus propios registros. Antes de usarla con estudiantes o menores, publica un aviso de privacidad (Ley 1581 de 2012).
 
-- `proyecto/models/asl_alphabet_mobilenet_v2.keras`
-- `proyecto/models/asl_alphabet_class_names.json`
-- `proyecto/models/asl_landmarks_mlp.keras`
-- `proyecto/models/asl_landmarks_metadata.json`
-- `proyecto/models/asl_dynamic_gru.keras`
-- `proyecto/models/asl_dynamic_class_names.json`
-- `proyecto/models/hand_landmarker.task`
+## Documentación
 
-### Ignorados (regenerables o pesados)
+| Documento | Contenido |
+|---|---|
+| [Manual técnico](docs/manual_tecnico_senas_al_aire.md) ([.docx](docs/manual_tecnico_senas_al_aire.docx)) | Arquitectura, módulos, instalación, API, modelos, errores y evidencias. |
+| [Manual de usuario](docs/manual_usuario_senas_al_aire.md) ([.docx](docs/manual_usuario_senas_al_aire.docx)) | Uso paso a paso, interpretación de resultados y solución de problemas. |
+| [Carta de uso de IA](docs/carta_uso_ia_senas_al_aire.md) | Declaración sobre el uso de inteligencia artificial en el proyecto. |
 
-- `proyecto/datasets/` (se descarga de Kaggle)
-- `proyecto/.cache/` (caché de MediaPipe/matplotlib)
-- `proyecto/models/asl_landmarks_dataset_v1.npz` (se regenera)
-- `db.sqlite3` (base de datos local)
-- Entornos virtuales (`.venv/`, `.venv312/`, `myenv/`)
+## Autores y créditos
 
-## Tecnologías utilizadas
+- **Breyner José Pertuz Castro**, autor
+- **Ing. José Miguel Llanos Mosquera**, docente
 
-| Tecnología | Versión | Propósito |
-|---|---|---|
-| Django | 4.1 | Framework web |
-| TensorFlow | ≥2.16 | Redes neuronales (CNN + MLP) |
-| MediaPipe | ≥0.10.33 | Detección de manos y landmarks |
-| MobileNetV2 | - | CNN pre-entrenada (transfer learning) |
-| Gunicorn + Uvicorn | - | Servidor ASGI para Render |
-| WhiteNoise | ≥6.9 | Servir estáticos en producción |
-| PostgreSQL | - | Base de datos en producción |
-| matplotlib | ≥3.8 | Generación de gráficas |
-| scikit-learn | ≥1.3 | Métricas de evaluación |
-| kagglehub | ≥0.3 | Descarga del dataset |
+Ingeniería de Sistemas, Facultad de Ingeniería, **CORHUILA**.
 
-## Créditos
-
-- **Dataset:** [grassknoted/asl-alphabet](https://www.kaggle.com/datasets/grassknoted/asl-alphabet) en Kaggle.
-- **MediaPipe:** [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) de Google.
-- **MobileNetV2:** [Sandler et al., 2018](https://arxiv.org/abs/1801.04381).
+**Recursos de terceros:** [ASL Alphabet](https://www.kaggle.com/datasets/grassknoted/asl-alphabet) (Kaggle), [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (Google), [WLASL](https://dxli94.github.io/WLASL/) y [American Sign Language Dataset](https://huggingface.co/datasets/ZahidYasinMittha/American-Sign-Language-Dataset) (Hugging Face). Cada recurso conserva su propia licencia.

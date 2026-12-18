@@ -1,136 +1,307 @@
-# Manual de usuario
-## Señas Al Aire
+# Manual de usuario – Señas Al Aire
 
-- **Documento:** guía de uso de la aplicación web Señas Al Aire.
-- **Versión:** 1.0.
-- **Fecha:** 2 de noviembre de 2026.
-- **Responsable y contacto:** pendiente de completar por el equipo del proyecto.
-- **Base de revisión del producto:** rama `main`, commit `eb09d60`; revisión documental del 2 de noviembre de 2026.
-- **Idioma de esta guía:** español.
+**Versión 2.0** · 17 de diciembre de 2026 · Autores: Breyner José Pertuz Castro, Ing. José Miguel Llanos Mosquera · Ingeniería de Sistemas, Facultad de Ingeniería, CORHUILA
+
+> Versión en Markdown del manual. La versión con formato institucional está en [manual_usuario_senas_al_aire.docx](manual_usuario_senas_al_aire.docx).
+
+## Tabla de contenido
+
+- [1. Descripción de la aplicación](#1-descripción-de-la-aplicación)
+- [2. Requisitos y acceso](#2-requisitos-y-acceso)
+  - [2.1. Requisitos](#21-requisitos)
+  - [2.2. Acceso a la aplicación](#22-acceso-a-la-aplicación)
+- [3. Conocer la pantalla](#3-conocer-la-pantalla)
+  - [3.1. Encabezado e indicadores de estado](#31-encabezado-e-indicadores-de-estado)
+  - [3.2. Área de cámara y controles](#32-área-de-cámara-y-controles)
+  - [3.3. Panel de resultados](#33-panel-de-resultados)
+- [4. Uso de la aplicación paso a paso](#4-uso-de-la-aplicación-paso-a-paso)
+  - [4.1. Iniciar el reconocimiento](#41-iniciar-el-reconocimiento)
+  - [4.2. Reconocer una letra](#42-reconocer-una-letra)
+  - [4.3. Formar y corregir una palabra](#43-formar-y-corregir-una-palabra)
+  - [4.4. Ajustar la sensibilidad](#44-ajustar-la-sensibilidad)
+  - [4.5. Escuchar la palabra](#45-escuchar-la-palabra)
+  - [4.6. Captura manual](#46-captura-manual)
+  - [4.7. Señas dinámicas (experimental)](#47-señas-dinámicas-experimental)
+  - [4.8. Terminar](#48-terminar)
+- [5. Interpretar los resultados](#5-interpretar-los-resultados)
+  - [5.1. Mensajes de estado](#51-mensajes-de-estado)
+  - [5.2. Cómo leer la confianza](#52-cómo-leer-la-confianza)
+  - [5.3. Límites del reconocimiento](#53-límites-del-reconocimiento)
+- [6. Solución de problemas](#6-solución-de-problemas)
+- [7. Privacidad y uso responsable](#7-privacidad-y-uso-responsable)
+- [8. Preguntas frecuentes](#8-preguntas-frecuentes)
+- [9. Créditos y soporte](#9-créditos-y-soporte)
+- [10. Consideraciones finales](#10-consideraciones-finales)
 
 ## Introducción
 
-Este manual explica cómo abrir Señas Al Aire, dar acceso a la cámara, reconocer letras ASL, formar una palabra, ajustar la sensibilidad y solucionar problemas comunes. Está dirigido a personas usuarias, no requiere conocimientos de programación y describe la interfaz incluida en el repositorio.
+Las lenguas de señas son la forma natural de comunicación de muchas personas sordas, pero la mayoría de las personas oyentes no las conocen. La visión por computador y el aprendizaje automático permiten explorar herramientas que reconozcan algunos de sus elementos a partir de la cámara de un computador.
 
-Señas Al Aire es una demostración experimental de clasificación visual. Reconoce algunas posturas estáticas del alfabeto ASL y, cuando el modelo correspondiente está disponible, intenta clasificar diez señas dinámicas. No es un traductor universal, no reemplaza a una persona intérprete y no debe usarse para decisiones médicas, legales, educativas o de emergencia.
+**Señas Al Aire** es una aplicación web que reconoce posturas estáticas del alfabeto manual de la Lengua de Señas Americana (ASL) con la cámara del dispositivo. A medida que la persona forma letras con la mano, la aplicación las muestra en pantalla, construye una palabra y la pronuncia en voz alta con la voz del navegador. Además, incluye una función experimental para reconocer diez señas dinámicas.
 
-## 1. Objeto y finalidad
+Este manual orienta a las personas usuarias en el acceso y uso de la aplicación: cómo abrirla, dar permiso a la cámara, reconocer letras, formar y corregir palabras, ajustar la sensibilidad, interpretar los resultados y resolver los problemas más comunes. No requiere conocimientos de programación. Las capturas de pantalla se tomaron de la aplicación en funcionamiento el 17 de diciembre de 2026.
 
-La aplicación usa la cámara para analizar una mano y mostrar una etiqueta estimada. Las letras aceptadas se agregan a una palabra; el navegador puede pronunciar el segmento después de una pausa o cuando se detecta el gesto especial de espacio. La etiqueta `del` borra el último carácter; la salida híbrida excluye `nothing` y no la presenta como resultado final.
+> [!WARNING]
+> **Antes de empezar, ten en cuenta:** Señas Al Aire es una demostración experimental. Reconoce el alfabeto ASL (no la Lengua de Señas Colombiana), puede equivocarse y no reemplaza a una persona intérprete. No la uses para decisiones médicas, legales, educativas o de emergencia.
 
-La aplicación está configurada para ASL (American Sign Language). ASL y la Lengua de Señas Colombiana (LSC) son lenguas diferentes. El idioma español de la voz del navegador solo indica cómo se pronuncia el texto escrito; no convierte el reconocimiento en LSC ni en traducción entre idiomas.
+## 1. Descripción de la aplicación
 
-## 2. Antes de empezar
+La aplicación analiza la imagen de la cámara, localiza la mano, identifica la letra que se está formando y la agrega a una palabra. Sus principales funciones son:
 
-- Utiliza un computador o dispositivo con cámara y un navegador moderno actualizado.
-- Permite el acceso a la cámara cuando el navegador lo solicite.
-- Para un sitio remoto, la conexión debe usar HTTPS. En desarrollo local, `http://localhost` suele estar permitido por el navegador.
-- Colócate frente a un fondo con iluminación suficiente. Mantén una mano completa, despejada y dentro del recuadro de la cámara.
-- La síntesis de voz depende del navegador, del sistema operativo y de que haya una voz compatible con español de Colombia (`es-CO`).
+- **Reconocimiento en tiempo real:** analiza la imagen de la cámara cada 0,6 a 1 segundo, según la sensibilidad elegida.
+- **Construcción de palabras:** las letras reconocidas de forma estable se agregan a la palabra en pantalla.
+- **Voz:** el navegador pronuncia la palabra en español cuando haces una pausa.
+- **Gestos especiales:** la seña space agrega un espacio y la seña del borra la última letra.
+- **Sensibilidad ajustable:** tres niveles (Precisa, Normal y Rápida) para equilibrar rapidez y exactitud.
+- **Señas dinámicas (experimental):** intenta reconocer diez señas con movimiento: hello, thank_you, sorry, help, please, yes, no, water, good y bad.
 
-El README del repositorio configura `https://se-as-al-aire-1.onrender.com` como dirección pública. Al verificarla para esta edición respondió HTTP `503`; su disponibilidad puede cambiar. Consulta con el responsable del servicio antes de distribuir esta dirección como operativa.
+**Figura 1.** *Pantalla principal de Señas Al Aire reconociendo la letra V.*
+
+<p align="center"><img src="img/demo_reconocimiento.png" alt="Pantalla principal de Señas Al Aire reconociendo la letra V." width="608"></p>
+
+*Fuente: Autores (captura de la aplicación; imagen de entrada: muestra pública de MediaPipe, con el rostro difuminado).*
+
+El reconocimiento combina dos técnicas: un detector de manos (MediaPipe) que ubica 21 puntos de los dedos y la palma, y dos modelos de inteligencia artificial que analizan esos puntos y la imagen de la mano. El resultado final indica la letra más probable y una confianza entre 0 y 1.
+
+## 2. Requisitos y acceso
+
+### 2.1. Requisitos
+
+- Computador o portátil con cámara web (integrada o externa).
+- Navegador actualizado: Google Chrome, Microsoft Edge o Mozilla Firefox.
+- Conexión a Internet si usas la versión publicada.
+- Altavoces o audífonos para escuchar la voz.
+- Un lugar con buena iluminación y un fondo sencillo.
+
+### 2.2. Acceso a la aplicación
+
+Abre en el navegador la dirección que te entregue el responsable del servicio. El repositorio configura https://se-as-al-aire-1.onrender.com como dirección pública; su disponibilidad puede cambiar y, al ser un servicio gratuito, la primera carga tras un periodo de inactividad puede tardar uno o dos minutos.
+
+La cámara solo funciona en direcciones seguras (que empiezan por https://) o en la dirección local http://127.0.0.1:8000/ si la aplicación se ejecuta en tu propio computador. Para instalarla localmente sigue la sección 4 del Manual Técnico; en resumen:
+
+```
+git clone https://github.com/beyner62838/se-as-al-el-aire.git
+cd se-as-al-el-aire
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1        # en Linux/macOS: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
 
 ## 3. Conocer la pantalla
 
-La pantalla principal contiene:
+### 3.1. Encabezado e indicadores de estado
 
-| Elemento | Para qué sirve |
+En la parte superior aparecen unos indicadores que informan si los modelos están listos para usarse:
+
+**Figura 2.** *Encabezado con los indicadores de estado de los modelos.*
+
+<p align="center"><img src="img/indicadores.png" alt="Encabezado con los indicadores de estado de los modelos." width="722"></p>
+
+*Fuente: Autores (captura de la aplicación ejecutada localmente).*
+
+**Tabla 1.** *Indicadores de estado.*
+
+| Indicador | Significado |
 |---|---|
-| Estado de modelos | Indica disponibilidad de la CNN, landmarks y modo de entrenamiento. La disponibilidad no garantiza precisión. |
-| Abrir cámara | Solicita permiso, inicia el video y activa el reconocimiento automático. |
-| Detener cámara | Detiene la captura y la cámara; intenta pronunciar la palabra pendiente. La palabra permanece en pantalla. |
-| Captura manual | Envía una captura adicional para clasificarla. La cámara debe estar abierta. |
-| Borrar palabra | Limpia el texto y las salidas estáticas mostradas. No borra modelos ni datos del servidor. |
-| Sensibilidad | Cambia la frecuencia de captura, el mínimo de confianza y la cantidad de confirmaciones requeridas. |
-| Letra | Muestra la etiqueta estática de la última imagen clasificada. |
-| Seña dinámica | Muestra el resultado temporal cuando el modelo dinámico está disponible. |
-| Palabra | Muestra la secuencia de letras aceptadas. |
-| Confianza | Muestra la confianza asociada a la predicción estática reciente. |
-| Mano y Estado | Indican detección de mano y el estado del reconocimiento. |
+| Modo despliegue | La aplicación está en modo solo reconocimiento (sin entrenamiento). Es lo normal. |
+| CNN lista / pendiente | Estado del modelo que analiza la imagen de la mano. |
+| Landmarks listos / pendientes | Estado del modelo que analiza los puntos de la mano. |
+| Híbrido listo / sin entrenar | Si está listo, el reconocimiento de letras funciona. |
+| 0 clases / 0 imágenes | Información del conjunto de entrenamiento. En modo despliegue siempre muestra 0; no es un error. |
 
-## 4. Uso paso a paso
+### 3.2. Área de cámara y controles
+
+**Figura 3.** *Botones de control y barra de sensibilidad.*
+
+<p align="center"><img src="img/controles.png" alt="Botones de control y barra de sensibilidad." width="722"></p>
+
+*Fuente: Autores (captura de la aplicación ejecutada localmente).*
+
+**Tabla 2.** *Controles de la interfaz.*
+
+| Control | Para qué sirve |
+|---|---|
+| Recuadro punteado | Zona donde debes colocar la mano. Solo se analiza lo que está dentro. |
+| Abrir cámara | Pide permiso, enciende la cámara e inicia el reconocimiento automático. |
+| Detener cámara | Apaga la cámara y detiene el reconocimiento. La palabra sigue en pantalla. |
+| Captura manual | Analiza una imagen adicional en ese momento. Requiere la cámara abierta. |
+| Borrar palabra | Limpia la palabra y los resultados mostrados. |
+| Sensibilidad | Barra con tres posiciones: Precisa, Normal y Rápida (sección 4.4). |
+
+### 3.3. Panel de resultados
+
+**Tabla 3.** *Campos del panel de resultados.*
+
+| Campo | Qué muestra |
+|---|---|
+| Letra | La última letra reconocida (o BORRAR, ESPACIO, SIN MANO). |
+| Seña dinámica | Resultado de la función experimental de señas con movimiento. |
+| Palabra | Las letras aceptadas hasta el momento. |
+| Confianza | Qué tan seguro está el modelo, de 0 a 1. |
+| Mano | Detectada o No detectada. |
+| Estado | Lo que está haciendo la aplicación (ver Tabla 5). |
+
+## 4. Uso de la aplicación paso a paso
+
+**Figura 4.** *Resumen del uso de la aplicación.*
+
+<p align="center"><img src="img/uso_paso_a_paso.png" alt="Resumen del uso de la aplicación." width="760"></p>
+
+*Fuente: Autores.*
 
 ### 4.1. Iniciar el reconocimiento
 
-1. Abre la dirección de la aplicación y espera a que la página termine de cargar.
-2. Revisa los indicadores de disponibilidad. Si aparece “sin entrenar” o “pendiente”, esa capacidad puede no estar lista.
+1. Abre la dirección de la aplicación y espera a que la página cargue por completo.
+2. Verifica que el indicador **Híbrido listo** aparezca en verde.
 3. Pulsa **Abrir cámara**.
-4. En el aviso del navegador, permite el acceso a la cámara. Si hay varias cámaras, selecciona la correcta en la configuración del navegador o del sistema.
-5. Coloca la mano dentro del recuadro y mantén la seña quieta durante un momento.
-6. Observa los campos **Letra**, **Confianza**, **Mano** y **Estado**. El sistema requiere predicciones estables antes de añadir una letra.
+4. Cuando el navegador lo pida, selecciona **Permitir** para usar la cámara.
+5. Coloca la mano dentro del recuadro punteado, a unos 40–60 cm de la cámara, con la palma bien iluminada.
+6. El campo Estado cambiará a «Reconocimiento automático activo». No necesitas pulsar ningún otro botón.
 
-El reconocimiento automático toma capturas periódicamente y las envía al servidor para inferencia. No hace falta pulsar **Captura manual** en el uso normal.
+### 4.2. Reconocer una letra
 
-### 4.2. Ajustar sensibilidad
+Forma la letra con la mano y mantenla quieta. La aplicación necesita ver la misma letra varias veces seguidas antes de aceptarla; mientras tanto el Estado muestra «Confirmando seña: 1/2». Cuando la acepta, la letra aparece en Palabra y, si mantienes la seña, el Estado muestra «Cambia de seña o baja la mano para repetir la letra» (Figura 1).
 
-El control tiene tres posiciones. El umbral del navegador y la confirmación de estabilidad cambian según esta tabla; no cambian los pesos internos de los modelos.
-
-| Ajuste | Confianza mínima en la interfaz | Intervalo aproximado | Confirmaciones iguales |
-|---|---:|---:|---:|
-| Precisa | 0.82 | 1.000 ms | 3 |
-| Normal | 0.72 | 820 ms | 2 |
-| Rápida | 0.60 | 620 ms | 1 |
-
-**Precisa** puede reducir letras accidentales, pero tarda más y puede ignorar más señas. **Rápida** responde antes, pero es más susceptible a errores. **Normal** es el valor inicial recomendado para probar. Si cambias el control con la cámara abierta, el ciclo automático se reinicia.
+> [!NOTE]
+> **Importante:** cada letra se agrega una sola vez aunque mantengas la seña. Si necesitas la misma letra dos veces seguidas (por ejemplo, «LL»), baja la mano un instante o sácala del recuadro y vuelve a hacer la seña.
 
 ### 4.3. Formar y corregir una palabra
 
-- Mantén una letra hasta que el estado confirme que fue aceptada; la letra aparecerá en **Palabra**.
-- Para evitar duplicados, el sistema exige predicciones estables y aplica una pausa breve antes de aceptar de nuevo la misma etiqueta. Cambia la postura claramente entre letras.
-- El gesto especial `space` agrega un espacio y pronuncia el segmento que acaba de terminar.
-- El gesto especial `del` elimina el último carácter.
-- `nothing` no es una salida final del clasificador híbrido; una predicción con confianza insuficiente o la ausencia de mano no agregan texto.
-- Cuando termina la palabra, el navegador programa su pronunciación tras una pausa de alrededor de 3,2 segundos. Pulsa **Detener cámara** para detener la captura y solicitar la pronunciación del segmento pendiente.
-- Pulsa **Borrar palabra** para vaciar la palabra y comenzar otra. Esta acción no elimina las peticiones que ya se enviaron ni modifica datos guardados fuera del navegador.
+- Forma cada letra, espera a que se acepte y cambia claramente de postura para la siguiente.
+- Para escribir dos letras iguales seguidas (por ejemplo, «LL»), baja la mano un instante entre una y otra.
+- Haz la seña **del** para borrar la última letra. El Estado mostrará «Borrando último carácter».
+- Haz la seña **space** para agregar un espacio; la aplicación pronuncia de inmediato la palabra terminada.
+- Pulsa **Borrar palabra** para empezar de nuevo.
 
-### 4.4. Capturar una sola imagen
+### 4.4. Ajustar la sensibilidad
 
-Con la cámara abierta, pulsa **Captura manual**. Se procesa una imagen con el mismo clasificador y filtros del modo automático. La captura manual no confirma por sí sola que la letra se añada: también se aplican los requisitos de confianza y estabilidad.
+Mueve la barra Sensibilidad para elegir entre tres niveles. Si cambias el nivel con la cámara abierta, el reconocimiento se reinicia con el nuevo ritmo.
 
-### 4.5. Ver señas dinámicas
+**Tabla 4.** *Niveles de sensibilidad.*
 
-Si el indicador informa que el modelo dinámico está disponible, la aplicación acumula landmarks a medida que reconoce la mano y analiza ventanas de 32 frames. El resultado solo se muestra después de superar el umbral dinámico y de repetirse de forma estable. Si no está disponible, la salida dinámica permanecerá vacía o mostrará que aún analiza; continúa funcionando el flujo estático cuando sus modelos están listos.
+| Nivel | Confianza mínima | Análisis cada | Confirmaciones | Cuándo usarlo |
+|---|---|---|---|---|
+| Precisa | 0.82 | 1,0 s | 3 | Cuando aparecen letras que no hiciste. |
+| Normal | 0.72 | 0,82 s | 2 | Uso general (valor inicial). |
+| Rápida | 0.60 | 0,62 s | 1 | Para practicar con señas ya dominadas; comete más errores. |
 
-Las diez etiquetas dinámicas configuradas son `hello`, `thank_you`, `sorry`, `help`, `please`, `yes`, `no`, `water`, `good` y `bad`. Esta función es experimental, puede no aparecer en todos los despliegues y no se debe interpretar como traducción de una frase.
+### 4.5. Escuchar la palabra
 
-## 5. Interpretar resultados y límites
+Cuando dejas de agregar letras durante unos **3,2 segundos**, el navegador pronuncia la palabra en español. También se pronuncia al hacer la seña space o al pulsar Detener cámara. Si no escuchas nada, revisa el volumen y la sección 6.
 
-- Una confianza mayor no significa que la predicción sea correcta; solo expresa la puntuación del modelo para esa imagen.
-- Si **Mano** indica “No detectada”, centra la mano y mejora luz, enfoque o distancia.
-- Las etiquetas especiales realizan acciones de escritura y no son letras.
-- La aplicación puede equivocarse con cambios de orientación, mano izquierda/derecha, fondos complejos, oclusiones, movimiento rápido y señas distintas de las clases entrenadas.
-- El alfabeto manual no representa por sí solo la gramática, expresiones faciales ni todos los componentes de una lengua de señas.
-- No uses el resultado como única base para comunicar información importante. Confirma la palabra con la persona usuaria.
+### 4.6. Captura manual
 
-## 6. Problemas frecuentes
+Con la cámara abierta, pulsa **Captura manual** para analizar la imagen en ese instante. Se aplican las mismas reglas de confianza y confirmación, por lo que una sola captura no siempre agrega la letra. En el uso normal no es necesario.
+
+### 4.7. Señas dinámicas (experimental)
+
+Si el modelo dinámico está disponible, la aplicación guarda los puntos de la mano mientras te mueves y analiza ventanas de 32 imágenes. El resultado aparece en «Seña dinámica» solo cuando supera una confianza de 0.75 y se repite de forma estable; en otro caso muestra «Analizando...» o «Sin suficiente confianza». Las señas posibles son hello, thank_you, sorry, help, please, yes, no, water, good y bad. Esta función es experimental y su resultado no debe tomarse como traducción.
+
+### 4.8. Terminar
+
+Pulsa **Detener cámara**: la cámara se apaga, el Estado muestra «Reconocimiento detenido» y la palabra permanece en pantalla. Pulsa **Borrar palabra** para limpiarla. Para retirar el permiso de la cámara, usa la configuración de permisos del sitio en el navegador.
+
+## 5. Interpretar los resultados
+
+### 5.1. Mensajes de estado
+
+**Tabla 5.** *Mensajes del campo Estado.*
+
+| Mensaje | Qué significa y qué hacer |
+|---|---|
+| Reconocimiento automático activo | La cámara está encendida y analizando. |
+| Mano no detectada en el recuadro | No se ve una mano. Céntrala dentro del recuadro y mejora la luz. |
+| Buscando una seña estable | Se ve la mano, pero la confianza es baja. Mantén la seña quieta y clara. |
+| Confirmando seña: 1/2 | La letra se está confirmando. Mantén la postura un momento más. |
+| Letra aceptada: V | La letra se agregó a la palabra. Cambia a la siguiente letra. |
+| Cambia de seña o baja la mano para repetir la letra | La letra ya se agregó. Pasa a la siguiente o baja la mano para repetirla. |
+| Esperando una seña nueva | Se está evitando repetir la misma letra muy rápido. |
+| Palabra limpiada | Se pulsó Borrar palabra. |
+| Espacio detectado y palabra pronunciada | Se agregó un espacio y se leyó la palabra. |
+| Borrando último carácter | Se reconoció la seña del. |
+| Reconocimiento detenido | La cámara se apagó. |
+
+**Figura 5.** *Aplicación con la cámara activa y sin mano en el recuadro.*
+
+<p align="center"><img src="img/demo_sin_mano.png" alt="Aplicación con la cámara activa y sin mano en el recuadro." width="471"></p>
+
+*Fuente: Autores (captura de la aplicación ejecutada localmente).*
+
+### 5.2. Cómo leer la confianza
+
+- La confianza indica qué tan seguro está el modelo, no si acertó. En las pruebas, un dedo índice apuntando hacia arriba, que no es una letra del alfabeto, se reconoció como «Z» con confianza 0.78.
+- Por debajo del mínimo del nivel elegido, la letra no se agrega aunque aparezca en pantalla.
+- Confirma siempre la palabra final con la persona que está señando.
+
+### 5.3. Límites del reconocimiento
+
+- Puede fallar con poca luz, fondos con muchos objetos, mano parcialmente fuera del recuadro, movimiento rápido o mano izquierda.
+- Las letras ASL J y Z llevan movimiento; el sistema las evalúa como una imagen fija y puede confundirlas.
+- El alfabeto manual no incluye la gramática ni las expresiones faciales de una lengua de señas.
+
+## 6. Solución de problemas
+
+**Tabla 6.** *Problemas frecuentes y soluciones.*
 
 | Problema | Qué probar |
 |---|---|
-| El navegador no solicita cámara | Revisa permisos del sitio y la configuración del sistema; confirma que ninguna otra aplicación haya bloqueado la cámara. |
-| La cámara aparece negra o no inicia | Recarga la página, selecciona otra cámara disponible y comprueba que el sitio use HTTPS o localhost. |
-| La mano no se detecta | Aumenta la iluminación, evita que la mano salga del recuadro, separa los dedos cuando la seña lo requiera y reduce el movimiento. |
-| La letra cambia continuamente | Usa sensibilidad **Precisa**, espera a que la mano esté quieta y evita fondos visualmente cargados. |
-| No se agrega una letra | Espera las confirmaciones de estabilidad, prueba **Normal** y revisa que la confianza supere el mínimo del ajuste actual. |
-| Se repite o falta una letra | Cambia la postura de forma visible entre letras; hay una pausa de protección contra duplicados. Usa `del` para corregir el último carácter. |
-| No se oye la palabra | Comprueba volumen y voz española del navegador; pulsa **Detener cámara** o usa el gesto de espacio para cerrar el segmento. Algunos navegadores requieren una interacción previa para habilitar audio. |
-| La salida dinámica no aparece | Verifica que el modelo dinámico indique disponibilidad. Si no está entrenado o no cumple el tamaño mínimo, la API responde que no está disponible. |
-| La página tarda al abrirse | El servicio gratuito puede despertar tras inactividad. Espera a que termine de cargar y evita enviar muchas capturas seguidas. |
-| Aparece un error de solicitud | Recarga la página para obtener una cookie CSRF nueva y revisa que el acceso a cámara siga autorizado. Si persiste, informa al responsable del servicio sin enviar imágenes privadas. |
+| El navegador no pide la cámara o aparece «No se pudo acceder a la cámara» | Revisa los permisos del sitio (icono del candado), cierra otras aplicaciones que usen la cámara (Zoom, Teams) y verifica que la dirección use https:// o sea localhost. |
+| La cámara se ve negra | Recarga la página, elige otra cámara en la configuración del navegador y comprueba que no tenga tapa. |
+| Mano: No detectada | Centra la mano en el recuadro, acércala o aléjala y aumenta la iluminación frontal. |
+| La letra cambia todo el tiempo | Usa el nivel Precisa, mantén la mano quieta y usa un fondo liso. |
+| No se agrega ninguna letra | Espera las confirmaciones, prueba el nivel Normal y verifica que la confianza supere el mínimo (Tabla 4). |
+| No puedo escribir dos letras iguales seguidas | Baja la mano o sácala del recuadro un instante entre las dos letras. |
+| No se escucha la palabra | Sube el volumen, verifica que el navegador tenga una voz en español y haz clic en la página antes de empezar (algunos navegadores lo exigen). |
+| La página tarda mucho en abrir | El servicio gratuito puede estar «despertando». Espera uno o dos minutos y recarga. |
+| Aparece un error de solicitud | Recarga la página. Si el error continúa, informa al responsable del servicio indicando la hora y el mensaje, sin enviar imágenes privadas. |
+| El panel muestra «Híbrido sin entrenar» | Los modelos no están disponibles en esa instalación. Contacta al responsable. |
 
 ## 7. Privacidad y uso responsable
 
-La cámara se activa tras una acción de la persona usuaria y el reconocimiento envía imágenes de forma periódica al servidor mientras está activo. El código de la ruta de inferencia no muestra guardado explícito de cada imagen; aun así, el operador del alojamiento, registros técnicos, respaldos o servicios de monitoreo pueden tener reglas de retención propias que esta interfaz no explica. No introduzcas datos sensibles ni muestres a otras personas sin informarles y obtener las autorizaciones que correspondan.
+La cámara solo se enciende cuando pulsas Abrir cámara. Mientras está activa, la aplicación envía periódicamente la imagen del recuadro al servidor para analizarla. El código no guarda esas imágenes de forma explícita, pero el proveedor de alojamiento o sus registros técnicos pueden tener reglas de conservación propias que esta interfaz no explica.
 
-Para finalizar, pulsa **Detener cámara**. Para retirar el permiso del navegador, usa la configuración de permisos del sitio. El botón **Borrar palabra** solo limpia la salida visible; no es una solicitud formal de borrado de datos del servicio.
+- No muestres documentos, pantallas ni a otras personas en la cámara sin su autorización.
+- Pulsa Detener cámara cuando termines.
+- Borrar palabra solo limpia la pantalla; no es una solicitud de borrado de datos.
+- Antes de usar la aplicación con estudiantes o menores, consulta el aviso de privacidad y los términos del operador. En la versión revisada no se encontró un aviso con responsable, finalidades y canal de contacto (Ley 1581 de 2012).
 
-Antes de utilizar la aplicación con estudiantes, menores o en una institución, consulta el aviso de privacidad y los términos oficiales del operador. En el repositorio revisado no se identificó un aviso visible con responsable, finalidades, conservación, proveedores y canal para ejercer derechos. Si esa información no está publicada por el operador, no asumas que la aplicación es apta para un uso institucional o con menores.
+## 8. Preguntas frecuentes
 
-## 8. Ayuda y referencias
+**¿Sirve para la Lengua de Señas Colombiana (LSC)?**
 
-**Responsable, correo de soporte y fecha de actualización:** campos pendientes de completar por el equipo antes de distribuir esta guía como documento final.
+No. Está entrenada con el alfabeto ASL. Algunas letras coinciden visualmente, pero son lenguas distintas.
 
-- [Manual técnico en Word](manual_tecnico_senas_al_aire.docx)
-- [Manual técnico en Markdown](manual_tecnico_senas_al_aire.md)
-- [Carta independiente sobre uso de IA](carta_uso_ia_senas_al_aire.docx)
-- [Repositorio Señas Al Aire](https://github.com/beyner62838/se-as-al-el-aire)
-- [Ley 1581 de 2012, Gestor Normativo de Función Pública](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=49981)
+**¿Puedo usarla en el celular?**
+
+La interfaz funciona en navegadores móviles con cámara, pero fue diseñada y probada en computador.
+
+**¿Necesito crear una cuenta?**
+
+No. La aplicación no tiene registro ni inicio de sesión.
+
+**¿Por qué la voz habla en español si las señas son ASL?**
+
+La voz solo lee las letras escritas con pronunciación en español; no traduce entre idiomas.
+
+**¿La aplicación aprende de mí?**
+
+No. Los modelos ya están entrenados y no se modifican con tu uso.
+
+## 9. Créditos y soporte
+
+**Tabla 7.** *Créditos.*
+
+| Rol | Nombre |
+|---|---|
+| Autor | Breyner José Pertuz Castro |
+| Docente | Ing. José Miguel Llanos Mosquera |
+| Programa | Ingeniería de Sistemas, Facultad de Ingeniería, CORHUILA |
+| Correo de soporte | (pendiente de completar por el equipo) |
+
+**Documentos relacionados:** Manual Técnico de Señas Al Aire, carta de uso de IA y repositorio https://github.com/beyner62838/se-as-al-el-aire.
+
+## 10. Consideraciones finales
+
+Señas Al Aire muestra cómo la visión por computador puede apoyar el aprendizaje y la práctica del alfabeto manual ASL de forma accesible desde un navegador. Su valor está en la exploración y la práctica: los resultados deben verificarse con personas usuarias de la lengua de señas y no sustituyen la interpretación profesional. Las mejoras futuras previstas incluyen ampliar el vocabulario dinámico, evaluar los modelos con más signantes y publicar un aviso de privacidad.
