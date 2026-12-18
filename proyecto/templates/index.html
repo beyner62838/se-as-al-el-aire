@@ -1,4 +1,4 @@
-﻿<!-- ================================================================== -->
+<!-- ================================================================== -->
 <!-- INTERFAZ DE USUARIO - SEÑAS AL AIRE                          -->
 <!-- Reconocimiento de lenguaje de señas ASL                      -->
 <!-- ================================================================== -->
@@ -9,7 +9,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reconocimiento de Gestos</title>
+    <title>Señas Al Aire · Reconocimiento del alfabeto ASL</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body>
@@ -20,8 +20,8 @@
         <!-- ================================================================ -->
         <header class="hero">
             <div class="hero-copy">
-                <h1>Traductor ASL con Cámara</h1>
-                <p>Reconocimiento hibrido con landmarks de MediaPipe y modelo visual entrenado con el dataset <strong>{{ dataset_name }}</strong> de Kaggle.</p>
+                <h1>Señas Al Aire</h1>
+                <p>Reconocimiento experimental del alfabeto ASL con la cámara: combina los landmarks de MediaPipe con un modelo visual entrenado con el dataset <strong>{{ dataset_name }}</strong> de Kaggle. No reemplaza a una persona intérprete.</p>
 
                 <!-- Chips de estado: dataset, CNN, landmarks, híbrido -->
                 <div class="status-chips">
@@ -41,7 +41,7 @@
                         Landmarks {% if landmark_model_ready %}listos{% else %}pendientes{% endif %}
                     </span>
                     <span class="status-chip {% if model_ready %}is-ready{% else %}is-pending{% endif %}">
-                        Hibrido {% if model_ready %}listo{% else %}sin entrenar{% endif %}
+                        Híbrido {% if model_ready %}listo{% else %}sin entrenar{% endif %}
                     </span>
                     <span class="status-chip is-info">
                         {{ dataset_classes }} clases / {{ dataset_total_images }} imágenes
@@ -57,7 +57,7 @@
                         <button class="primary-button" type="submit">Entrenar o evaluar modelo</button>
                     </form>
                 {% else %}
-                    <p>En Render esta version queda solo para prediccion en camara.</p>
+                    <p>Esta versión está configurada solo para reconocimiento con la cámara.</p>
                 {% endif %}
             </div>
         </header>
@@ -92,7 +92,7 @@
                 </div>
                 <canvas id="captureCanvas" width="224" height="224" hidden></canvas>
                 <p class="camera-hint">
-                    Manten la mano dentro del recuadro. Al abrir la camara el reconocimiento empieza automaticamente, extrae landmarks de dedos y palma, y luego combina ese resultado con la CNN.
+                    Mantén la mano dentro del recuadro. Al abrir la cámara el reconocimiento empieza automáticamente. Cuando una letra se acepte, cambia de seña o baja la mano para continuar.
                 </p>
                 <div class="camera-actions">
                     <button class="secondary-button" id="startCamera" type="button">Abrir cámara</button>
@@ -208,7 +208,7 @@
                 {% if training_enabled %}
                     <p>Presiona el botón para descargar el dataset grande si hace falta, entrenar el modelo y ver predicciones reales del nuevo clasificador.</p>
                 {% else %}
-                    <p>El despliegue usa modelos ya entrenados. Abre la camara para empezar a reconocer señas.</p>
+                    <p>El despliegue usa modelos ya entrenados. Abre la cámara para empezar a reconocer señas.</p>
                 {% endif %}
             </section>
         {% endif %}
@@ -262,9 +262,10 @@
         let stablePredictionCount = 0;     // Veces consecutivas que se repite la predicción
         let lastCommittedKey = '';         // Última predicción comprometida
         let lastCommittedAt = 0;           // Timestamp de la última predicción comprometida
+        let awaitingRelease = false;       // Tras aceptar una letra, exige soltarla antes de repetirla
         let finishWordTimer = null;        // Timer para pronunciar palabra tras pausa
         let currentSegment = '';           // Segmento de palabra actual (sin espacios)
-        let dynamicFrames = [];             // Ventana de landmarks para señas dinamicas
+        let dynamicFrames = [];             // Ventana de landmarks para señas dinámicas
         let dynamicPredictionHistory = []; // Filtra resultados aislados del modelo temporal
         const dynamicModelReady = {{ dynamic_model_ready|yesno:"true,false" }};
         const dynamicMinStablePredictions = 2;
@@ -454,10 +455,21 @@
             const predictionKey = `${result.action}:${result.raw_label}:${result.token}`;
             if (result.action === 'ignore') {
                 if (!result.hand_detected) {
+                    awaitingRelease = false;
                     updateRecognitionStatus('Mano no detectada en el recuadro');
                 } else {
                     updateRecognitionStatus('Buscando una seña estable');
                 }
+                resetPredictionStability();
+                return;
+            }
+
+            if (predictionKey !== lastCommittedKey) {
+                awaitingRelease = false;
+            } else if (awaitingRelease) {
+                // La misma seña sigue frente a la cámara: no repetir la letra
+                // hasta que la persona cambie de seña o retire la mano.
+                updateRecognitionStatus('Cambia de seña o baja la mano para repetir la letra');
                 resetPredictionStability();
                 return;
             }
@@ -485,6 +497,7 @@
             commitPrediction(result);
             lastCommittedKey = predictionKey;
             lastCommittedAt = now;
+            awaitingRelease = true;
             resetPredictionStability();
             dynamicFrames = [];
             dynamicPredictionHistory = [];
@@ -595,6 +608,7 @@
                 video.srcObject = null;
             }
             resetPredictionStability();
+            awaitingRelease = false;
             captureButton.disabled = true;
             stopCamera.disabled = true;
             startCamera.disabled = false;
@@ -613,6 +627,8 @@
             currentWord = '';
             currentSegment = '';
             resetPredictionStability();
+            awaitingRelease = false;
+            lastCommittedKey = '';
             wordOutput.textContent = '-';
             letterOutput.textContent = '-';
             confidenceOutput.textContent = '-';

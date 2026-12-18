@@ -21,3 +21,10 @@ db.sqlite3
 # Archivos de herramientas
 .vscode/
 .env
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+.env.*
+!.env.example

@@ -2,8 +2,6 @@
 
 from urllib.request import urlopen
 
-from django.conf import settings
-
 from proyecto.ml.constants import (
     DATASET_DIR,
     DATASET_HANDLE,
@@ -15,10 +13,13 @@ from proyecto.ml.constants import (
 
 
 def dataset_is_ready():
+    """Verifica si el dataset ASL Alphabet ya está descargado en disco."""
     return TRAIN_DIR.exists() and any(TRAIN_DIR.iterdir())
 
 
 def ensure_hand_landmarker_model():
+    """Descarga el modelo HandLandmarker de MediaPipe si no existe en disco.
+    El archivo se guarda en models/hand_landmarker.task."""
     if HAND_LANDMARKER_MODEL_PATH.exists():
         return
 
@@ -35,6 +36,8 @@ def ensure_hand_landmarker_model():
 
 
 def ensure_image_dataset():
+    """Descarga el dataset ASL Alphabet de Kaggle (grassknoted/asl-alphabet)
+    si no existe en disco. Usa kagglehub como cliente."""
     if dataset_is_ready():
         return
 
@@ -63,10 +66,15 @@ def ensure_image_dataset():
 
 
 def model_file_looks_ready(model_path, min_bytes):
+    """Verifica que un archivo de modelo exista y tenga al menos min_bytes.
+    Esto evita cargar modelos corruptos o incompletos."""
     return model_path.exists() and model_path.stat().st_size >= min_bytes
 
 
 def load_saved_keras_model(tf, model_path, min_bytes):
+    """Intenta cargar un modelo .keras desde disco.
+    Si el archivo no existe, está corrupto o es muy pequeño,
+    retorna None. Si está corrupto, elimina el archivo."""
     if not model_file_looks_ready(model_path, min_bytes):
         if model_path.exists():
             try:

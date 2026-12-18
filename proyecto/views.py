@@ -16,16 +16,12 @@
 #   CNN predice sobre crop → combinación ponderada → letra detectada.
 # ==============================================================================
 
-from base64 import b64decode, b64encode
+from base64 import b64decode
 from functools import lru_cache
 from io import BytesIO
 import json
 import logging
-import math
-import os
-from pathlib import Path
 import random
-from urllib.request import urlopen
 
 import matplotlib
 matplotlib.use('Agg')  # Usar backend no interactivo (sin display)
@@ -39,99 +35,65 @@ from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from proyecto.ml.constants import (
+    BASE_TRAIN_EPOCHS,
+    BATCH_SIZE,
+    DATASET_HANDLE,
     DYNAMIC_CLASS_NAMES,
     DYNAMIC_MODEL_MIN_BYTES,
-    DYNAMIC_PREDICTION_THRESHOLD,
     DYNAMIC_MODEL_PATH,
+    DYNAMIC_PREDICTION_THRESHOLD,
+    FINE_TUNE_EPOCHS,
+    GRAPHS_DIR,
+    IMAGE_CLASS_NAMES_PATH,
+    IMAGE_MODEL_MIN_BYTES,
+    IMAGE_MODEL_PATH,
+    IMAGE_MODEL_WEIGHT,
+    IMAGE_SIZE,
+    LANDMARK_BATCH_SIZE,
+    LANDMARK_CACHE_VERSION,
+    LANDMARK_DATA_CACHE_PATH,
+    LANDMARK_EXCLUDED_CLASSES,
+    LANDMARK_FEATURE_SIZE,
+    LANDMARK_METADATA_PATH,
+    LANDMARK_MODEL_MIN_BYTES,
+    LANDMARK_MODEL_PATH,
+    LANDMARK_MODEL_WEIGHT,
+    LANDMARK_TRAIN_EPOCHS,
+    MAX_CAMERA_IMAGE_PIXELS,
+    MAX_IMAGE_PAYLOAD_BYTES,
+    MODEL_DIR,
+    NO_HAND_LABEL,
+    PREDICTION_THRESHOLD,
+    RATE_LIMIT_REQUESTS,
+    RATE_LIMIT_WINDOW_SECONDS,
+    TRAIN_DIR,
+    VALIDATION_SPLIT,
 )
+from proyecto.ml.dataset import (
+    dataset_is_ready,
+    ensure_hand_landmarker_model,
+    ensure_image_dataset,
+    load_saved_keras_model,
+    model_file_looks_ready,
+)
+from proyecto.ml.deps import (
+    import_image_dependencies,
+    import_ml_dependencies,
+)
+from proyecto.ml.hand_detector import analyze_hand_image
 from proyecto.ml.sequence_inference import predict_sequence
+from proyecto.ml.utils import (
+    build_action_token,
+    expand_landmark_probabilities,
+    format_preview_token,
+    normalize_probability_vector,
+    pil_image_to_base64,
+    pretty_label,
+    resolve_prediction_action,
+)
 
 
 logger = logging.getLogger(__name__)
-
-
-# ==============================================================================
-# CONSTANTES DEL SISTEMA
-# ==============================================================================
-
-# --- Dataset ---
-DATASET_HANDLE = 'grassknoted/asl-alphabet'  # Identificador en Kaggle
-DATASET_DIR = Path(__file__).resolve().parent / 'datasets' / 'asl_alphabet'
-TRAIN_DIR = DATASET_DIR / 'asl_alphabet_train' / 'asl_alphabet_train'
-
-# --- Directorio de modelos ---
-MODEL_DIR = Path(__file__).resolve().parent / 'models'
-
-# --- Rutas de archivos de modelos ---
-IMAGE_MODEL_PATH = MODEL_DIR / 'asl_alphabet_mobilenet_v2.keras'
-IMAGE_CLASS_NAMES_PATH = MODEL_DIR / 'asl_alphabet_class_names.json'
-LANDMARK_MODEL_PATH = MODEL_DIR / 'asl_landmarks_mlp.keras'
-LANDMARK_METADATA_PATH = MODEL_DIR / 'asl_landmarks_metadata.json'
-LANDMARK_DATA_CACHE_PATH = MODEL_DIR / 'asl_landmarks_dataset_v1.npz'
-HAND_LANDMARKER_MODEL_PATH = MODEL_DIR / 'hand_landmarker.task'
-
-# --- URL de descarga del modelo de detección de manos de MediaPipe ---
-HAND_LANDMARKER_MODEL_URL = (
-    'https://storage.googleapis.com/mediapipe-models/'
-    'hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task'
-)
-
-# --- Directorio de caché para MediaPipe/matplotlib en Render ---
-# En Render no hay directorio home, por eso se redirige MPLCONFIGDIR.
-MEDIAPIPE_CACHE_DIR = Path(__file__).resolve().parent / '.cache' / 'matplotlib'
-MEDIAPIPE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-os.environ.setdefault('MPLCONFIGDIR', str(MEDIAPIPE_CACHE_DIR))
-
-# --- Hiperparámetros de la CNN ---
-IMAGE_SIZE = (96, 96)        # Tamaño de entrada de MobileNetV2
-BATCH_SIZE = 64               # Tamaño de lote para entrenamiento
-BASE_TRAIN_EPOCHS = 3         # Épocas iniciales (cabeza entrenable)
-FINE_TUNE_EPOCHS = 1          # Épocas de fine-tuning
-VALIDATION_SPLIT = 0.1        # 10% de los datos para validación
-
-# --- Hiperparámetros del sistema híbrido ---
-PREDICTION_THRESHOLD = 0.72   # Confianza mínima para aceptar una predicción
-HAND_MARGIN_RATIO = 0.30      # Margen extra al recortar la mano
-MEDIAPIPE_MIN_DETECTION_CONFIDENCE = 0.45  # Umbral de detección de MediaPipe
-
-# --- Hiperparámetros del MLP de landmarks ---
-LANDMARK_FEATURE_SIZE = 63    # 21 landmarks × 3 coordenadas (x, y, z)
-LANDMARK_CACHE_VERSION = 1    # Versión del caché del dataset de landmarks
-LANDMARK_TRAIN_EPOCHS = 24    # Épocas de entrenamiento del MLP
-LANDMARK_BATCH_SIZE = 512     # Tamaño de lote para el MLP
-
-# --- Pesos del sistema híbrido ---
-LANDMARK_MODEL_WEIGHT = 0.78  # Peso del clasificador de landmarks
-IMAGE_MODEL_WEIGHT = 0.22     # Peso del clasificador de imágenes
-
-# --- Clases especiales ---
-LANDMARK_EXCLUDED_CLASSES = {'nothing'}  # 'nothing' no se entrena en landmarks
-NO_HAND_LABEL = 'no_hand'     # Etiqueta cuando no se detecta mano
-
-# --- Tamaños mínimos para considerar un modelo válido ---
-IMAGE_MODEL_MIN_BYTES = 100000
-LANDMARK_MODEL_MIN_BYTES = 50000
-
-# --- Límites del endpoint de cámara ---
-MAX_IMAGE_PAYLOAD_BYTES = 2 * 1024 * 1024
-MAX_CAMERA_IMAGE_PIXELS = 2_000_000
-RATE_LIMIT_REQUESTS = 10
-RATE_LIMIT_WINDOW_SECONDS = 1
-
-# --- Mapeo de acciones para clases especiales ---
-SPECIAL_ACTIONS = {
-    'del': 'delete',
-    'nothing': 'ignore',
-    'space': 'space',
-}
-
-# --- Etiquetas legibles para mostrar en la interfaz ---
-DISPLAY_LABELS = {
-    'del': 'BORRAR',
-    'no_hand': 'SIN MANO',
-    'nothing': 'SIN SENA',
-    'space': 'ESPACIO',
-}
 
 
 # ==============================================================================
@@ -167,8 +129,8 @@ def prediccion(request):
 
     if not settings.TRAINING_ENABLED:
         context['error_message'] = (
-            'En este despliegue el entrenamiento esta desactivado. '
-            'La version de Render esta preparada solo para inferencia.'
+            'En este despliegue el entrenamiento está desactivado. '
+            'Esta versión está preparada solo para reconocimiento.'
         )
         return render(request, 'index.html', context)
 
@@ -428,11 +390,6 @@ def build_home_context():
     }
 
 
-def dataset_is_ready():
-    """Verifica si el dataset ASL Alphabet ya está descargado en disco."""
-    return TRAIN_DIR.exists() and any(TRAIN_DIR.iterdir())
-
-
 @lru_cache(maxsize=1)
 def get_dataset_stats():
     """Cuenta el número de clases e imágenes del dataset.
@@ -460,94 +417,9 @@ def get_dataset_stats():
 # carga rápido aunque falten dependencias ML.
 
 
-def import_ml_dependencies():
-    """Importa numpy y tensorflow. Lanza RuntimeError si faltan."""
-    try:
-        import numpy as np
-        import tensorflow as tf
-    except ImportError as exc:
-        raise RuntimeError(
-            'Faltan dependencias de machine learning. Activa .venv312 e instala requirements.txt.'
-        ) from exc
-
-    return np, tf
-
-
-def import_image_dependencies():
-    """Importa Pillow (PIL). Lanza RuntimeError si falta."""
-    try:
-        from PIL import Image, ImageOps
-    except ImportError as exc:
-        raise RuntimeError(
-            'Falta Pillow. Instala las dependencias del proyecto antes de usar la camara.'
-        ) from exc
-
-    return Image, ImageOps
-
-
-def import_mediapipe_dependencies():
-    """Importa MediaPipe. Lanza RuntimeError si falta."""
-    try:
-        import mediapipe as mp
-    except ImportError as exc:
-        raise RuntimeError(
-            'Falta MediaPipe. Activa .venv312 e instala requirements.txt para usar landmarks.'
-        ) from exc
-
-    return mp
-
-
 # ==============================================================================
 # DESCARGA DE MODELOS Y DATASET
 # ==============================================================================
-
-
-def ensure_hand_landmarker_model():
-    """Descarga el modelo HandLandmarker de MediaPipe si no existe en disco.
-    El archivo se guarda en models/hand_landmarker.task."""
-    if HAND_LANDMARKER_MODEL_PATH.exists():
-        return
-
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        with urlopen(HAND_LANDMARKER_MODEL_URL) as response:
-            HAND_LANDMARKER_MODEL_PATH.write_bytes(response.read())
-    except Exception as exc:
-        if HAND_LANDMARKER_MODEL_PATH.exists():
-            HAND_LANDMARKER_MODEL_PATH.unlink()
-        raise RuntimeError(
-            'No fue posible descargar el modelo de deteccion de mano de MediaPipe.'
-        ) from exc
-
-
-def ensure_image_dataset():
-    """Descarga el dataset ASL Alphabet de Kaggle (grassknoted/asl-alphabet)
-    si no existe en disco. Usa kagglehub como cliente."""
-    if dataset_is_ready():
-        return
-
-    try:
-        import kagglehub
-    except ImportError as exc:
-        raise RuntimeError(
-            'Falta kagglehub para descargar el dataset grande de Kaggle.'
-        ) from exc
-
-    try:
-        kagglehub.dataset_download(
-            DATASET_HANDLE,
-            output_dir=str(DATASET_DIR),
-            force_download=False,
-        )
-    except Exception as exc:
-        raise RuntimeError(
-            'No fue posible descargar el dataset de Kaggle. Verifica tu conexion o vuelve a intentar.'
-        ) from exc
-
-    if not dataset_is_ready():
-        raise RuntimeError(
-            'La descarga termino, pero no se encontro la carpeta esperada del dataset ASL.'
-        )
 
 
 # ==============================================================================
@@ -583,34 +455,6 @@ def build_training_datasets(tf):
     train_ds = train_ds.prefetch(autotune)
     val_ds = val_ds.prefetch(autotune)
     return train_ds, val_ds
-
-
-def model_file_looks_ready(model_path, min_bytes):
-    """Verifica que un archivo de modelo exista y tenga al menos min_bytes.
-    Esto evita cargar modelos corruptos o incompletos."""
-    return model_path.exists() and model_path.stat().st_size >= min_bytes
-
-
-def load_saved_keras_model(tf, model_path, min_bytes):
-    """Intenta cargar un modelo .keras desde disco.
-    Si el archivo no existe, está corrupto o es muy pequeño,
-    retorna None. Si está corrupto, elimina el archivo."""
-    if not model_file_looks_ready(model_path, min_bytes):
-        if model_path.exists():
-            try:
-                model_path.unlink()
-            except OSError:
-                pass
-        return None
-
-    try:
-        return tf.keras.models.load_model(model_path)
-    except Exception:
-        try:
-            model_path.unlink()
-        except OSError:
-            pass
-        return None
 
 
 # ==============================================================================
@@ -1036,23 +880,6 @@ def save_landmark_metadata(supported_class_names):
 # ==============================================================================
 
 
-@lru_cache(maxsize=1)
-def get_hand_detector():
-    """Singleton del detector HandLandmarker de MediaPipe.
-    Se cachea con lru_cache para crear la instancia una sola vez."""
-    mp = import_mediapipe_dependencies()
-    ensure_hand_landmarker_model()
-    options = mp.tasks.vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(HAND_LANDMARKER_MODEL_PATH)),
-        running_mode=mp.tasks.vision.RunningMode.IMAGE,
-        num_hands=1,
-        min_hand_detection_confidence=MEDIAPIPE_MIN_DETECTION_CONFIDENCE,
-        min_hand_presence_confidence=0.45,
-        min_tracking_confidence=0.45,
-    )
-    return mp.tasks.vision.HandLandmarker.create_from_options(options)
-
-
 def predict_camera_image(image_data, image_model, landmark_model):
     """Convierte una imagen en base64 a PIL Image y ejecuta la
     predicción híbrida. Usada por el endpoint camera_predict."""
@@ -1178,178 +1005,9 @@ def predict_pil_image(
     }
 
 
-def analyze_hand_image(image):
-    """Analiza una imagen PIL con MediaPipe HandLandmarker.
-
-    Extrae:
-      - landmarks de la mano (21 puntos × 3 coordenadas)
-      - crop cuadrado alrededor de la mano con margen
-      - handedness (izquierda/derecha)
-
-    Si hay múltiples manos, elige la de mayor área.
-
-    Returns:
-        Diccionario con hand_detected, crop_image, feature_vector, handedness.
-    """
-    np, _ = import_ml_dependencies()
-    mp = import_mediapipe_dependencies()
-    detector = get_hand_detector()
-
-    image_array = np.array(image)
-    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_array)
-    results = detector.detect(mp_image)
-    if not results.hand_landmarks:
-        return {
-            'hand_detected': False,
-            'crop_image': None,
-            'feature_vector': None,
-            'handedness': 'Unknown',
-            'landmarks': [],
-        }
-
-    best_index = select_best_hand_index(results.hand_landmarks)
-    hand_landmarks = results.hand_landmarks[best_index]
-    handedness = 'Unknown'
-    if results.handedness and len(results.handedness) > best_index and results.handedness[best_index]:
-        handedness = results.handedness[best_index][0].category_name
-
-    crop_image = build_hand_crop_from_landmarks(image, hand_landmarks)
-    feature_vector = compute_landmark_feature_vector(hand_landmarks)
-    if crop_image is None or feature_vector is None:
-        return {
-            'hand_detected': False,
-            'crop_image': None,
-            'feature_vector': None,
-            'handedness': handedness,
-        }
-
-    return {
-        'hand_detected': True,
-        'crop_image': crop_image,
-        'feature_vector': feature_vector,
-        'handedness': handedness,
-        'landmarks': [
-            [float(landmark.x), float(landmark.y), float(landmark.z)]
-            for landmark in hand_landmarks
-        ],
-    }
-
-
-def select_best_hand_index(hand_landmarks_list):
-    """Selecciona el índice de la mano más grande (por área del bounding box)
-    cuando MediaPipe detecta múltiples manos."""
-    best_index = 0
-    best_area = -1.0
-    for index, hand_landmarks in enumerate(hand_landmarks_list):
-        xs = [landmark.x for landmark in hand_landmarks]
-        ys = [landmark.y for landmark in hand_landmarks]
-        area = max(0.0, max(xs) - min(xs)) * max(0.0, max(ys) - min(ys))
-        if area > best_area:
-            best_area = area
-            best_index = index
-    return best_index
-
-
-def build_hand_crop_from_landmarks(image, hand_landmarks):
-    """Recorta un cuadrado alrededor de la mano usando los landmarks.
-
-    Calcula el bounding box de los landmarks, agrega un margen
-    (HAND_MARGIN_RATIO) y recorta un cuadrado centrado en la mano.
-
-    Returns:
-        PIL.Image cropeada, o None si el recorte es inválido.
-    """
-    width, height = image.size
-    xs = [landmark.x for landmark in hand_landmarks]
-    ys = [landmark.y for landmark in hand_landmarks]
-    min_x = max(0.0, min(xs))
-    max_x = min(1.0, max(xs))
-    min_y = max(0.0, min(ys))
-    max_y = min(1.0, max(ys))
-
-    box_width = max(1.0, (max_x - min_x) * width)
-    box_height = max(1.0, (max_y - min_y) * height)
-    center_x = ((min_x + max_x) / 2.0) * width
-    center_y = ((min_y + max_y) / 2.0) * height
-    side = int(max(box_width, box_height) * (1.0 + HAND_MARGIN_RATIO * 2.0))
-    side = max(1, min(side, width, height))
-    left = int(round(center_x - side / 2))
-    top = int(round(center_y - side / 2))
-    left = max(0, min(left, width - side))
-    top = max(0, min(top, height - side))
-    right = left + side
-    bottom = top + side
-    return image.crop((left, top, right, bottom))
-
-
-def compute_landmark_feature_vector(hand_landmarks):
-    """Normaliza los 21 landmarks de MediaPipe a un vector de 63 features.
-
-    Pasos de normalización:
-      1. Resta la muñeca (landmark[0]) como origen.
-      2. Rota para que el dedo medio MCP (landmark[9]) apunte hacia arriba.
-      3. Refleja horizontalmente si es necesario (índice vs meñique).
-      4. Escala a norma unitaria.
-
-    Esto hace que el vector sea invariante a posición, rotación y escala
-    de la mano, mejorando la generalización del MLP.
-
-    Returns:
-        ndarray de 63 floats, o None si la normalización falla.
-    """
-    np, _ = import_ml_dependencies()
-    coords = np.asarray(
-        [[landmark.x, landmark.y, landmark.z] for landmark in hand_landmarks],
-        dtype='float32',
-    )
-    if coords.shape != (21, 3):
-        return None
-
-    # Centrar en la muñeca (landmark 0)
-    coords = coords - coords[0]
-
-    # Rotar para que el dedo medio MCP (landmark 9) apunte hacia arriba
-    reference_xy = coords[9, :2]
-    reference_norm = float(np.linalg.norm(reference_xy))
-    if reference_norm < 1e-6:
-        return None
-
-    angle = math.atan2(float(reference_xy[1]), float(reference_xy[0]))
-    rotation = (-math.pi / 2.0) - angle
-    cos_value = math.cos(rotation)
-    sin_value = math.sin(rotation)
-    rotated_x = coords[:, 0] * cos_value - coords[:, 1] * sin_value
-    rotated_y = coords[:, 0] * sin_value + coords[:, 1] * cos_value
-    coords[:, 0] = rotated_x
-    coords[:, 1] = rotated_y
-
-    # Reflejar si el índice (landmark 5) está a la derecha del meñique (landmark 17)
-    if coords[5, 0] > coords[17, 0]:
-        coords[:, 0] *= -1.0
-
-    # Escalar a norma unitaria
-    scale = float(np.max(np.linalg.norm(coords, axis=1)))
-    if scale < 1e-6:
-        return None
-
-    coords /= scale
-    return coords.reshape(-1).astype('float32')
-
-
 # ==============================================================================
 # FUNCIONES AUXILIARES DE PROBABILIDAD
 # ==============================================================================
-
-
-def expand_landmark_probabilities(prediction, supported_class_names, global_class_names):
-    """Expande el vector de probabilidades del MLP de landmarks
-    (que solo predice sobre las clases soportadas) al espacio completo
-    de 29 clases. Las clases no soportadas quedan en 0."""
-    np, _ = import_ml_dependencies()
-    expanded = np.zeros(len(global_class_names), dtype='float32')
-    for index, class_name in enumerate(supported_class_names):
-        expanded[global_class_names.index(class_name)] = float(prediction[index])
-    return expanded
 
 
 def build_image_probability_vector(image_model, crop_image):
@@ -1383,24 +1041,9 @@ def build_image_probability_vector(image_model, crop_image):
     return predictions[best_index].astype('float32'), candidates[best_index][0]
 
 
-def normalize_probability_vector(probabilities):
-    """Normaliza un vector de probabilidades para que sume 1.
-    Si la suma es 0, retorna un vector de ceros."""
-    np, _ = import_ml_dependencies()
-    total = float(np.sum(probabilities))
-    if total <= 0.0:
-        return np.zeros_like(probabilities)
-    return probabilities / total
-
-
 # ==============================================================================
 # GENERACIÓN DE GRÁFICAS DE RESULTADOS
 # ==============================================================================
-
-# Directorio donde se guardarán las gráficas generadas
-GRAPHS_DIR = Path(__file__).resolve().parent / 'static' / 'images'
-GRAPHS_DIR.mkdir(parents=True, exist_ok=True)
-
 
 def generate_evaluation_graphs(landmark_model, landmark_dataset, image_model, global_class_names):
     """Genera 3 gráficas de resultados del modelo híbrido usando
@@ -1429,7 +1072,6 @@ def generate_evaluation_graphs(landmark_model, landmark_dataset, image_model, gl
     val_true = landmark_dataset['val_y']
 
     # Crear subconjunto de global_class_names solo con clases soportadas
-    supported_indices = [global_class_names.index(name) for name in supported_names]
 
     # 1. MATRIZ DE CONFUSIÓN
     _plot_confusion_matrix(
@@ -1587,14 +1229,6 @@ def build_preview_examples(class_names, sample_size=12):
     return examples
 
 
-def pil_image_to_base64(image):
-    """Convierte una imagen PIL a string base64 (data URI)."""
-    buffer = BytesIO()
-    image.save(buffer, format='PNG')
-    encoded = b64encode(buffer.getvalue()).decode('utf-8')
-    return f'data:image/png;base64,{encoded}'
-
-
 # ==============================================================================
 # PERSISTENCIA DE NOMBRES DE CLASE
 # ==============================================================================
@@ -1632,51 +1266,3 @@ def save_class_names(class_names):
 # ==============================================================================
 
 
-def resolve_prediction_action(label, confidence, hand_detected=True):
-    """Determina la acción a tomar según la letra detectada y su confianza.
-
-    Acciones posibles:
-      - 'ignore': se ignora la predicción (sin mano, muy baja confianza, nothing)
-      - 'append': agrega la letra a la palabra actual
-      - 'space': agrega un espacio
-      - 'delete': borra el último carácter
-    """
-    if not hand_detected or label == NO_HAND_LABEL:
-        return 'ignore'
-    if confidence < PREDICTION_THRESHOLD:
-        return 'ignore'
-    return SPECIAL_ACTIONS.get(label, 'append')
-
-
-def build_action_token(label, confidence, hand_detected=True):
-    """Construye el token (caracter) que se agregará a la palabra
-    según la letra detectada."""
-    if not hand_detected or label == NO_HAND_LABEL:
-        return ''
-    if confidence < PREDICTION_THRESHOLD:
-        return ''
-    if label == 'space':
-        return ' '
-    if label in {'del', 'nothing'}:
-        return ''
-    return label
-
-
-def pretty_label(label):
-    """Convierte una etiqueta interna a su forma legible para mostrar
-    en la interfaz (ej. 'no_hand' → 'SIN MANO')."""
-    return DISPLAY_LABELS.get(label, label)
-
-
-def format_preview_token(label):
-    """Formatea una etiqueta para mostrarla en la secuencia de preview
-    (ej. 'space' → '<espacio>')."""
-    if label == 'space':
-        return '<espacio>'
-    if label == 'del':
-        return '<borrar>'
-    if label == NO_HAND_LABEL:
-        return '<sin-mano>'
-    if label == 'nothing':
-        return '<sin-sena>'
-    return label
